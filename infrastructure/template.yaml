@@ -1,0 +1,299 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: AeroWindow campus environmental intelligence
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Description: Exact Amplify HTTPS origin, no trailing slash
+  JwtIssuer:
+    Type: String
+    Description: HTTPS issuer URL of the existing campus OIDC/Cognito user pool
+    AllowedPattern: "https://.+"
+  JwtAudience:
+    Type: String
+    Description: Public OIDC application client ID (no client secret)
+    MinLength: 1
+  OpenAQParameter:
+    Type: String
+    Default: /aerowindow/openaq-api-key
+  BedrockModelId:
+    Type: String
+    Default: ""
+  BedrockModelArn:
+    Type: String
+    Default: ""
+  IngestionRate:
+    Type: String
+    Default: rate(30 minutes)
+Conditions:
+  HasBedrock: !Not [!Equals [!Ref BedrockModelArn, ""]]
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Timeout: 90
+    MemorySize: 512
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        DATA_MODE: live
+        REPOSITORY: dynamo
+        STATIONS_TABLE: !Ref Stations
+        OBSERVATIONS_TABLE: !Ref Observations
+        GROUNDS_TABLE: !Ref Grounds
+        FORECASTS_TABLE: !Ref Forecasts
+        SNAPSHOTS_TABLE: !Ref Snapshots
+    LoggingConfig:
+      LogFormat: JSON
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: CampusIdentity
+        Authorizers:
+          CampusIdentity:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Ref JwtIssuer
+              audience: [!Ref JwtAudience]
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [Content-Type, Authorization]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+  Stations:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: stationId, AttributeType: S }]
+      KeySchema: [{ AttributeName: stationId, KeyType: HASH }]
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+  Observations:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: stationPollutant, AttributeType: S }
+        - { AttributeName: measuredAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: stationPollutant, KeyType: HASH }
+        - { AttributeName: measuredAt, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      SSESpecification: { SSEEnabled: true }
+  Grounds:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: groundId, AttributeType: S }]
+      KeySchema: [{ AttributeName: groundId, KeyType: HASH }]
+      SSESpecification: { SSEEnabled: true }
+  Forecasts:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: locationId, AttributeType: S }
+        - { AttributeName: forecastTime, AttributeType: S }
+      KeySchema:
+        - { AttributeName: locationId, KeyType: HASH }
+        - { AttributeName: forecastTime, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      SSESpecification: { SSEEnabled: true }
+  Snapshots:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: datasetId, AttributeType: S }
+        - { AttributeName: itemId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: datasetId, KeyType: HASH }
+        - { AttributeName: itemId, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      SSESpecification: { SSEEnabled: true }
+  ReadPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:Query
+            Resource: !GetAtt Snapshots.Arn
+  QueryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.lambda/
+      Handler: api.handler
+      Policies: [!Ref ReadPolicy]
+      Events:
+        Health:
+          {
+            Type: HttpApi,
+            Properties:
+              {
+                ApiId: !Ref Api,
+                Path: /api/health,
+                Method: GET,
+                Auth: { Authorizer: NONE },
+              },
+          }
+        Dashboard:
+          {
+            Type: HttpApi,
+            Properties: { ApiId: !Ref Api, Path: /api/dashboard, Method: GET },
+          }
+  RecommendationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.lambda/
+      Handler: api.handler
+      Policies: [!Ref ReadPolicy]
+      Events:
+        Simulate:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/simulate, Method: POST }
+        Plan:
+          {
+            Type: HttpApi,
+            Properties: { ApiId: !Ref Api, Path: /api/plan, Method: POST },
+          }
+  AssistantFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.lambda/
+      Handler: api.handler
+      ReservedConcurrentExecutions: 2
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+      Policies:
+        - !Ref ReadPolicy
+        - !If
+          - HasBedrock
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: !Ref BedrockModelArn
+          - !Ref AWS::NoValue
+      Events:
+        Assistant:
+          {
+            Type: HttpApi,
+            Properties: { ApiId: !Ref Api, Path: /api/assistant, Method: POST },
+          }
+  IngestionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.lambda/
+      Handler: api.ingestionHandler
+      Timeout: 300
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          OPENAQ_PARAMETER: !Ref OpenAQParameter
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:BatchWriteItem
+              Resource:
+                [
+                  !GetAtt Stations.Arn,
+                  !GetAtt Observations.Arn,
+                  !GetAtt Grounds.Arn,
+                  !GetAtt Forecasts.Arn,
+                  !GetAtt Snapshots.Arn,
+                ]
+            - Effect: Allow
+              Action: ["dynamodb:PutItem"]
+              Resource: !GetAtt Snapshots.Arn
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpenAQParameter}
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeIngestion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt IngestionFunction.Arn
+  IngestionSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      ScheduleExpression: !Ref IngestionRate
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt IngestionFunction.Arn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        RetryPolicy: { MaximumEventAgeInSeconds: 1800, MaximumRetryAttempts: 2 }
+  QueryLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      { LogGroupName: !Sub "/aws/lambda/${QueryFunction}", RetentionInDays: 14 }
+  RecommendationLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      {
+        LogGroupName: !Sub "/aws/lambda/${RecommendationFunction}",
+        RetentionInDays: 14,
+      }
+  AssistantLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      {
+        LogGroupName: !Sub "/aws/lambda/${AssistantFunction}",
+        RetentionInDays: 14,
+      }
+  IngestionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      {
+        LogGroupName: !Sub "/aws/lambda/${IngestionFunction}",
+        RetentionInDays: 14,
+      }
+  IngestionErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref IngestionFunction }]
+      Statistic: Sum
+      Period: 1800
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  IngestionFunctionName:
+    Value: !Ref IngestionFunction

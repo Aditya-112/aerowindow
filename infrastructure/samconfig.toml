@@ -1,0 +1,9 @@
+version = 0.1
+[default.build.parameters]
+template_file = "infrastructure/template.yaml"
+[default.deploy.parameters]
+stack_name = "aerowindow"
+region = "ap-south-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true

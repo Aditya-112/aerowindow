@@ -1,0 +1,8 @@
+node_modules
+.tools
+.lambda
+.aws-sam
+.data
+dist
+test-results
+playwright-report
