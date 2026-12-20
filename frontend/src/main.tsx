@@ -222,7 +222,7 @@ function App() {
             }}
           >
             <strong>
-              Public preview ·{" "}
+              Public demo ·{" "}
               {new Date(d.updatedAt).toLocaleString("en-IN", {
                 timeZone: "Asia/Kolkata",
                 dateStyle: "medium",
@@ -230,11 +230,8 @@ function App() {
               })}{" "}
               IST
             </strong>{" "}
-            · OpenAQ and Open-Meteo snapshot. No automatic updates or account
-            features. Venue locations are illustrative.{" "}
-            {Date.now() - Date.parse(d.updatedAt) > 3600000 && (
-              <strong>Data is stale.</strong>
-            )}
+            · OpenAQ and Open-Meteo snapshot. The planner uses conditions at
+            capture time. Venue locations are illustrative.
           </div>
         )}
         <main

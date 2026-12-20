@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 const envDir = fileURLToPath(new URL("../", import.meta.url));
 
-function validateAwsBuild(mode: string) {
+function validateHostedBuild(mode: string) {
   const env = loadEnv(mode, envDir, "VITE_");
   const urlKeys = [
     "VITE_API_URL",
@@ -14,15 +14,29 @@ function validateAwsBuild(mode: string) {
   const publicKeys = [
     ...urlKeys,
     "VITE_AUTH_CLIENT_ID",
+    "VITE_PUBLIC_DEMO_URL",
     "VITE_PUBLIC_SNAPSHOT",
   ];
   for (const key of Object.keys(env)) {
     if (env[key] && !publicKeys.includes(key)) {
       throw new Error(
-        `Unexpected frontend environment variable in AWS build: ${key}`,
+        `Unexpected frontend environment variable in hosted build: ${key}`,
       );
     }
   }
+  if (mode === "public-demo") {
+    const connectedKeys = [...urlKeys, "VITE_AUTH_CLIENT_ID"];
+    if (
+      env.VITE_PUBLIC_SNAPSHOT !== "1" ||
+      connectedKeys.some((key) => env[key])
+    ) {
+      throw new Error(
+        "The public demo requires snapshot mode with no API or authentication configuration",
+      );
+    }
+    return;
+  }
+  if (env.VITE_PUBLIC_DEMO_URL) urlKeys.push("VITE_PUBLIC_DEMO_URL");
   for (const key of urlKeys) {
     const value = env[key];
     const url = URL.parse(value ?? "");
@@ -60,7 +74,7 @@ export default defineConfig({
       name: "aws-build-configuration",
       apply: "build",
       config(_, { mode }) {
-        if (mode === "aws") validateAwsBuild(mode);
+        if (mode === "aws" || mode === "public-demo") validateHostedBuild(mode);
       },
     },
     react(),

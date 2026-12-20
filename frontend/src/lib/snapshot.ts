@@ -13,7 +13,7 @@ export async function snapshotRequest(path: string, body?: unknown) {
   if (!response.ok) throw Error("Environmental snapshot unavailable.");
   const data = datasetSchema.parse(await response.json());
   if (data.mode !== "live") throw Error("Expected a measured snapshot.");
-  const d = buildDashboard(data, new Date());
+  const d = buildDashboard(data, new Date(data.updatedAt));
   if (path === "assistant")
     return sessionReply((body as { message: string }).message, d);
   if (path === "dashboard") return d;

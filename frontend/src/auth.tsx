@@ -3,6 +3,7 @@ import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { Button } from "./components/ui/button";
 const authority = import.meta.env.VITE_AUTH_AUTHORITY,
   clientId = import.meta.env.VITE_AUTH_CLIENT_ID;
+const publicDemoUrl = import.meta.env.VITE_PUBLIC_DEMO_URL;
 const manager =
   authority && clientId
     ? new UserManager({
@@ -83,6 +84,13 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
         >
           Sign in securely
         </Button>
+        {publicDemoUrl && (
+          <p>
+            <Button asChild variant="outline">
+              <a href={publicDemoUrl}>Try the public demo</a>
+            </Button>
+          </p>
+        )}
       </div>
     );
   return (
