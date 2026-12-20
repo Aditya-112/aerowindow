@@ -19,6 +19,8 @@ Use the new account for provisioning. The previous Mumbai release documentation 
 
 AWS CLI 2.44.5 is installed from the signed macOS package. Run from the checkout with the project CLI first on `PATH`. The AWS CLI opens the browser for account selection, sign-in and authorization. Follow the local CLI login prompts in the browser. Login may use an enabled regional sign-in endpoint. Confirm the deployment region separately. [AWS CLI browser login](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html)
 
+The Agent Toolkit wizard installed 28 default AWS skills and configured the AWS MCP server for Codex, Claude Code and Gemini CLI. Each server uses the `aerowindow` profile. The public skills catalog was verified in `us-east-1`. The CLI profile is configured for `ap-south-1`. Project authentication is still pending: STS reported `NoCredentials` after the browser authorization was reported complete. For a failed browser callback, use `aws login --remote --profile aerowindow --region ap-south-1` and return the code to the waiting local terminal.
+
 ```sh
 export PATH="$PWD/.tools/aws/bin:$PATH"
 aws login --profile aerowindow
@@ -46,6 +48,7 @@ Mumbai is enabled by default in standard commercial AWS accounts. AWS project ac
 - SAM lint passed in Mumbai and built Query, Recommendation, Assistant and Ingestion for `nodejs24.x` on ARM64. An isolated build artifact loaded both handler exports and served its health response without workspace dependencies. The identity and both pilot prerequisite templates passed CloudFormation lint.
 - The connected frontend build rejected a missing API URL and an enabled snapshot flag. In a local browser with an identity-provider fixture, it held API requests before sign-in and generated an authorization-code redirect with PKCE. A real Cognito sign-in remains pending.
 - The live-data check reported the missing OpenAQ credential and withheld a live result. The credential-free demo was exercised separately. The patched shared data schema accepted the existing public snapshot.
+- After the OpenAQ credential was provided, the local live check retrieved 384 observations across 7 stations and 288 forecast rows. The ignored `.env` holds the OpenAQ value with owner-only permissions. The connected build rejected an unexpected `VITE_` setting, and a check of its compiled assets found no match for the actual OpenAQ value.
 - The updated lockfile installed with `npm ci` and npm reported zero known advisories at review time. A pattern scan of fetched Git history found no matches for AWS access key IDs, private key markers, GitHub tokens or hardcoded AWS and OpenAQ credential assignments.
 
 ## Build, deploy and verify
@@ -62,7 +65,7 @@ npm run build
 make validate-infrastructure
 ```
 
-After account inspection and approval, create or reuse the Amplify app and production branch to establish the HTTPS origin. Use `infrastructure/identity.yaml` to create a pool and client only if needed. Supply the exact hosting origin and a unique Cognito domain prefix. Put the OpenAQ key in the verified account's standard SSM SecureString `/aerowindow/openaq-api-key`. Use the identity stack outputs for the application's JWT issuer, audience and hosted login origin.
+After account inspection and approval, create or reuse the Amplify app and production branch to establish the HTTPS origin. Use `infrastructure/identity.yaml` to create a pool and client only if needed. Supply the exact hosting origin and a unique Cognito domain prefix. To load the OpenAQ key into a standard SSM SecureString, set `AEROWINDOW_EXPECTED_ACCOUNT_ID` to the verified new project account ID and `AWS_REGION` to the verified deployment region. Run `node scripts/secure-parameter.mjs` with the project AWS CLI first on `PATH`. The script checks the identity and uses the named profile. Use the identity stack outputs for the application's JWT issuer, audience and hosted login origin.
 
 Build and package the backend in the verified region using `infrastructure/template.yaml` and the approved private artifact bucket. Review the SAM change set with `CAPABILITY_IAM`, the exact frontend origin, the Cognito configuration and the OpenAQ parameter path. Use `EnableAlerts=false ReserveConcurrency=false EnableStationPitr=false` and leave the optional Bedrock parameters at their blank defaults. Use an approved execution role if required by the deployment identity. Inspect actual CloudFormation status and events before a retry.
 

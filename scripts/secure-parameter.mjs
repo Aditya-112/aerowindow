@@ -3,12 +3,21 @@ import {
   GetParameterCommand,
   PutParameterCommand,
 } from "@aws-sdk/client-ssm";
-import { fromSSO } from "@aws-sdk/credential-provider-sso";
 import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { execFileSync } from "node:child_process";
 const profile = "aerowindow",
-  region = "ap-south-1";
+  region = process.env.AWS_REGION || "ap-south-1";
+const expectedAccount = process.env.AEROWINDOW_EXPECTED_ACCOUNT_ID;
+const previousAccount = "509818463939";
+if (
+  expectedAccount &&
+  (!/^\d{12}$/.test(expectedAccount) || expectedAccount === previousAccount)
+) {
+  throw Error(
+    "AEROWINDOW_EXPECTED_ACCOUNT_ID must be the new project's account ID",
+  );
+}
 const account = JSON.parse(
   execFileSync(
     "aws",
@@ -25,12 +34,12 @@ const account = JSON.parse(
     { encoding: "utf8" },
   ),
 );
-if (
-  !account.Account.endsWith("3939") ||
-  !account.Arn.includes("assumed-role/AWSReservedSSO_AeroWindowDeveloper_")
-)
-  throw Error("Unexpected SSO identity");
-const client = new SSMClient({ region, credentials: fromSSO({ profile }) });
+const identityMatches = expectedAccount
+  ? account.Account === expectedAccount
+  : account.Account === previousAccount &&
+    account.Arn.includes("assumed-role/AWSReservedSSO_AeroWindowDeveloper_");
+if (!identityMatches) throw Error("Unexpected deployment identity");
+const client = new SSMClient({ region, profile });
 const Name = "/aerowindow/openaq-api-key";
 try {
   const result = await client.send(

@@ -6,11 +6,24 @@ const envDir = fileURLToPath(new URL("../", import.meta.url));
 
 function validateAwsBuild(mode: string) {
   const env = loadEnv(mode, envDir, "VITE_");
-  for (const key of [
+  const urlKeys = [
     "VITE_API_URL",
     "VITE_AUTH_AUTHORITY",
     "VITE_COGNITO_LOGIN_ORIGIN",
-  ]) {
+  ];
+  const publicKeys = [
+    ...urlKeys,
+    "VITE_AUTH_CLIENT_ID",
+    "VITE_PUBLIC_SNAPSHOT",
+  ];
+  for (const key of Object.keys(env)) {
+    if (env[key] && !publicKeys.includes(key)) {
+      throw new Error(
+        `Unexpected frontend environment variable in AWS build: ${key}`,
+      );
+    }
+  }
+  for (const key of urlKeys) {
     const value = env[key];
     const url = URL.parse(value ?? "");
     const allowPath = key === "VITE_AUTH_AUTHORITY";
