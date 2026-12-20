@@ -12,6 +12,7 @@ $env:AWS_DEFAULT_REGION="ap-south-1"
 $env:AWS_REGION="ap-south-1"
 $env:AWS_PAGER=""
 $env:SAM_CLI_TELEMETRY="0"
+$env:VITE_PUBLIC_SNAPSHOT="0"
 $env:BEDROCK_MODEL_ID=""
 $env:BEDROCK_MODEL_ARN=""
 $env:OPENAQ_PARAMETER="/aerowindow/openaq-api-key"
@@ -84,6 +85,16 @@ if($app){
 }else{Write-Host "No AeroWindow hosting found. Bootstrap is required."; $env:ALLOWED_ORIGIN=""}
 Invoke-PilotCheck "node" @("scripts/preflight.mjs")
 if(!$app){throw "Missing hosting"}
+if($Stage -in @("Check","Deploy")){
+ if(!$ArtifactBucket){$ArtifactBucket="aerowindow-sam-$($identity.Account)-ap-south-1"}
+ if(!$ServiceRoleArn){$ServiceRoleArn="arn:aws:iam::$($identity.Account):role/AeroWindowPilotCloudFormation"}
+ if(!$ServiceRoleArn.StartsWith("arn:aws:iam::$($identity.Account):role/")){throw "Use an approved CloudFormation role in the current account."}
+ $location=Invoke-PilotAws s3api get-bucket-location --bucket $ArtifactBucket --expected-bucket-owner $identity.Account
+ if($location.LocationConstraint -ne "ap-south-1"){throw "Packaging bucket must be in Mumbai."}
+ $roles=Invoke-PilotAws iam list-roles --query "Roles[].Arn"
+ if($ServiceRoleArn -cnotin $roles){throw "Missing deployment role. See MUMBAI_RELEASE.md before deploying. The existing S3 bucket must be retained."}
+ Write-Host "Verified the bucket region and deployment role listing. CloudFormation still needs permission to assume the role."
+}
 if($Stage -in @("Check","Bootstrap","ConfigureClient")){return}
 if($Stage -eq "Deploy"){
  if($active.Count){throw "Existing stack found. This pilot only creates a new stack. Inspect the stack before any update."}
@@ -114,6 +125,7 @@ New-Item -ItemType Directory -Force .data | Out-Null
 if($Stage -eq "Publish"){
  Invoke-PilotCheck "node" @("scripts/smoke.mjs","--public")
  Invoke-PilotCheck "npm.cmd" @("run","build")
+ if(Test-Path dist/environment.json){throw "Unexpected static snapshot in production output"}
  Compress-Archive -Path dist/* -DestinationPath .data/pilot.zip -Force
  $job=Invoke-PilotAws amplify create-deployment --app-id $app.appId --branch-name $branch
  if(([uri]$job.zipUploadUrl).Scheme -ne "https"){throw "Expected secure upload URL"}

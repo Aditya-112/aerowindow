@@ -1,3 +1,4 @@
+import { sessionReply } from "../engines/session";
 import { preferences } from "../repositories/alerts";
 import { listPlans, savePlan, reviewPlans } from "../repositories/plans";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
@@ -37,12 +38,18 @@ export async function route(
   }
   if (method === "POST" && path === "/api/simulate")
     return simulate(await dashboard(), body);
-  if (method === "POST" && path === "/api/assistant")
-    return assistant(
-      z.object({ message: z.string().min(1).max(2000) }).parse(body).message,
-      undefined,
-      owner,
-    );
+  if (method === "POST" && path === "/api/assistant") {
+    const { message } = z
+      .object({ message: z.string().trim().min(1).max(2000) })
+      .parse(body);
+    if (!process.env.BEDROCK_MODEL_ID)
+      return assistant(message, undefined, owner);
+    try {
+      return await assistant(message, undefined, owner);
+    } catch {
+      return sessionReply(message, await dashboard());
+    }
+  }
   throw Object.assign(new Error("Endpoint not found"), { statusCode: 404 });
 }
 export async function handler(

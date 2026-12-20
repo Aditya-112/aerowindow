@@ -47,3 +47,19 @@ Amplify ListBranches and CreateBranch were denied. The assigned URL returned HTT
 ## Mumbai release recheck
 
 The production branch was created. Amplify returned the default Welcome page, HTTP 200, with zero jobs. CreateDeployment was denied for the deployments child path. No public backend URL exists. AWS ValidateTemplate accepted both templates. Local SAM lint/build, ESLint, TypeScript, production frontend build and all 47 Vitest tests passed. Local browser checks at 1440 and 390 px rendered the live dashboard and 90-minute planner with no page errors or horizontal overflow. The local live API returned 440 observations and 288 forecast records. Both widths rendered the indoor alternative. The separate static preview was also browser-tested at both widths before its data refresh. The release archive uses the 08:31 UTC data refresh with 422 observations, 7 stations and 288 forecast records. No authenticated cloud test or hosted application success is claimed.
+
+## Amplify job 1 — public release, 20 December 2026
+
+Revision 0acfa59 on codex/local-setup matched the fetched GitHub branch. Amplify job 1 succeeded at 15:21:32 IST. Public URL https://main.dae75nezlvix.amplifyapp.com/ served AeroWindow, HTTP 200. The public build contains a snapshot from 15:21 IST with 7 stations, 422 hourly observations and 288 venue-hour forecasts. No automatic refresh or private features are enabled.
+
+Chrome checks at 1440 and 390 pixels verified the application title, dashboard, ground selection, map markers, comparison, evidence, simulation controls, 90-minute planner, assistant unavailable state and transparency page. No page errors were observed. The planner returned the indoor alternative. The snapshot can age out of eligibility.
+
+Locally executed SAM bundle using live SSM credentials and local file persistence returned 200 for health, dashboard and plan at 09:53 UTC. The local historical validator had 5 eligible targets out of 130. Its coverage of 3.85% is inadequate for calibration or performance claims.
+
+Backend blocker: Mumbai CloudFormation DescribeStacks returned no stacks. The named prerequisite stack was absent in Mumbai and N. Virginia, and the 17-region inventory was empty. The dedicated Mumbai bucket and named deployment role were absent. The SSO role could not create the S3 bucket or prepare the prerequisite change set. Cloud API, persistent user plans, login callback completion and scheduled ingestion remain unverified.
+
+## Amplify job 2 and Mumbai release retry
+
+The existing Mumbai bucket was verified with the expected account owner. SAM uploaded the Lambda bundle and template. The backend change set failed before execution because CloudFormation could not assume AeroWindowPilotCloudFormation. IAM ListRoles omitted it. The role-only recovery template passed cfn-lint and AWS ValidateTemplate. The current SSO role was denied CreateChangeSet for the prerequisite stack. The new Check stage correctly fails on the role after passing other configuration and bucket checks.
+
+Amplify job 2 succeeded. The public preview contains 439 observations at 7 stations and 288 venue-hour forecast records retrieved at 13:17 UTC (18:47 IST) on 20 December 2026. The newest hourly measurement ended at 11:30 UTC (17:00 IST). Chrome returned 200 for the actual dashboard at 1440 and 390 px. Both widths passed the ground selector, map, comparison, evidence, simulation, 90-minute planner, unavailable-assistant state and transparency checks with no page errors. No authenticated backend or scheduled refresh was tested.

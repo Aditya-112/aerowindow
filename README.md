@@ -4,20 +4,45 @@ Outdoor activity planning for teams around NSUT, Dwarka. Compare air-quality est
 
 ![Desktop overview](docs/images/overview-desktop.png)
 
-## Local setup
+## Run AeroWindow on Windows
 
-Requires Node.js 24 and npm. See the [Windows setup and credentials guide](docs/windows.md).
+Install Node.js 24 with npm. Open PowerShell and go to **Desktop → Amazon Winter Hacks → aerowindow**.
+
+```powershell
+Set-Location (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Amazon Winter Hacks\aerowindow')
+```
+
+If PowerShell is already in **Amazon Winter Hacks**, use `cd .\aerowindow` instead.
+
+On a fresh checkout, install dependencies and create the configuration file if needed.
+
+```powershell
+npm.cmd ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+### Start the website
+
+From the `aerowindow` folder, run this each time you want to start the demo.
+
+```powershell
+npm.cmd run dev:demo
+```
+
+Keep PowerShell open and visit [AeroWindow](http://127.0.0.1:5173). The command starts both the website and the API on port 3001. To verify the connection, open the [API health check](http://127.0.0.1:5173/api/health). Press **Ctrl+C** in PowerShell to stop both servers.
+
+The demo uses synthetic observations and forecasts and requires no credentials. Ground locations and travel distances are illustrative. For live observations, configure your OpenAQ key using the [Windows setup guide](docs/windows.md), then run `npm.cmd run dev:live` instead. Live mode reports provider failures without substituting demo readings.
+
+### macOS and Linux
+
+From the folder containing `aerowindow`, run the following commands with Node.js 24 and npm installed.
 
 ```sh
 cd aerowindow
 npm ci
-cp .env.example .env
-npm run dev
+test -f .env || cp .env.example .env
+npm run dev:demo
 ```
-
-Open http://127.0.0.1:5173. The API runs on port 3001; Vite proxies `/api` requests.
-
-The default demo uses synthetic observations and forecasts. No credentials are needed. Ground locations and travel distances are illustrative. Live mode reports provider failures without substituting demo readings.
 
 ## Features
 

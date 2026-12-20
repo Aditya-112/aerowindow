@@ -284,3 +284,18 @@ it("cannot replace a deterministic refusal with a model suggestion", async () =>
   expect(result.message).toContain("No supported outdoor window");
   expect(result.message).not.toContain("Ignore");
 });
+
+it("plans locally without Bedrock and asks for missing details", async () => {
+  vi.stubEnv("BEDROCK_MODEL_ID", "");
+  const deps = { data: async () => d, client: { send: vi.fn() } };
+  const result = await assistant(
+    "Football tomorrow for 1 hour and 30 minutes from 6 am to 10 am",
+    deps,
+  );
+  expect(result.message).toContain("90 min");
+  expect(result.plans).toHaveLength(1);
+  expect((await assistant("Plan cricket tomorrow", deps)).message).toContain(
+    "available hours",
+  );
+  expect(deps.client.send).not.toHaveBeenCalled();
+});

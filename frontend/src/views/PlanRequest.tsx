@@ -81,11 +81,11 @@ export function PlanRequest({
           ? "Checking connection…"
           : health.data?.assistant
             ? "Planning service configured · access checked on request"
-            : "Planning service is not configured"}
+            : "Built-in planner ready"}
         <span>
           {d.mode === "demo"
             ? "Synthetic demo workspace"
-            : "Live evidence workspace"}
+            : "Environmental evidence"}
         </span>
       </div>
       {!sent && (
@@ -137,11 +137,9 @@ export function PlanRequest({
       {response.data && (
         <div className="plan-request-response" role="status">
           <Label>
-            {response.data.available
-              ? "PLANNING RESPONSE"
-              : "SERVICE UNAVAILABLE"}
+            {response.data.available ? "PLANNING RESPONSE" : "REQUEST DETAILS"}
           </Label>
-          {!response.data.available && <h3>Planning service unavailable</h3>}
+          {!response.data.available && <h3>Check your request</h3>}
           <p>{response.data.message}</p>
           {response.data.toolEvents?.length > 0 && (
             <div className="tool-events">
@@ -202,7 +200,14 @@ export function PlanRequest({
                   </div>
                 ))
               ) : (
-                <p>{plan.message}</p>
+                <>
+                  <p>{plan.message}</p>
+                  {[...new Set(plan.excluded.map((e) => e.reason))].map(
+                    (reason) => (
+                      <p key={reason}>{reason}</p>
+                    ),
+                  )}
+                </>
               )}
               <small>{plan.policy}</small>
             </div>
@@ -232,7 +237,6 @@ export function PlanRequest({
           e.preventDefault();
           setSent(message);
           response.mutate(message);
-          setMessage("");
         }}
       >
         <label
@@ -258,8 +262,10 @@ export function PlanRequest({
         </Button>
       </form>
       <Notice>
-        Requests use a configured language model and the activity planner.
-        Recommendations follow the same evidence checks as the planning form.
+        The built-in planner supports today, tomorrow or a YYYY-MM-DD date,
+        whole-hour availability and durations in 30-minute steps. Travel
+        defaults to 5 km from NSUT. Recommendations follow the same evidence
+        checks as the planning form.
       </Notice>
       {!health.data?.assistant && (
         <Button

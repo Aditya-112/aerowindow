@@ -55,3 +55,11 @@ Created the AeroWindow Amplify app, configured the existing Cognito client and v
 ## Main branch created
 
 The production branch exists. AWS denied CreateDeployment on its child deployment path. The assigned domain serves a generic Welcome page, not AeroWindow. The administrator stack, role and bucket remain absent from the active account. See PILOT_DEPLOYMENT.md for the corrected access file and TEST_RESULTS.md for local and AWS checks.
+
+## Hosted preview available
+
+Amplify job 1 from 0acfa59 succeeded. The public URL https://main.dae75nezlvix.amplifyapp.com/ now serves the timestamped environmental snapshot and in-browser planner. Both browser widths passed smoke tests. Reconcile the missing prerequisite stack using its exact ARN before backend deployment. Use normal Publish after the API passes smoke checks.
+
+## Mumbai release retry and job 2
+
+S3 packaging now works. The deployment role was absent from IAM inventory and rejected by CloudFormation. The snapshot frontend was refreshed independently and verified on desktop and mobile. Use [MUMBAI_RELEASE.md](MUMBAI_RELEASE.md) for current recovery instructions. Do not recreate the packaging bucket.

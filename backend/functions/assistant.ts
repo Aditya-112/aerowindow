@@ -1,3 +1,4 @@
+import { sessionReply } from "../engines/session";
 import { simulate, simulationSchema } from "../engines/simulator";
 import { listPlans } from "../repositories/plans";
 import {
@@ -212,7 +213,8 @@ export async function assistant(
     mode: process.env.DATA_MODE === "live" ? "live" : "demo",
     usage: { inputTokens: 0, outputTokens: 0 },
   };
-  if (!modelId) return response;
+  if (!modelId)
+    return sessionReply(message, await (dependencies?.data ?? dashboard)());
   const signal = AbortSignal.timeout(24000),
     context = await (dependencies?.data ?? dashboard)();
   response.mode = context.mode;

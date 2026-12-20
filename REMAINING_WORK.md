@@ -53,3 +53,13 @@ See the implementation record below for current status. Unchecked items still re
 - [x] Main branch created. Validated both templates with AWS and adjusted concurrency settings for the ten-execution quota.
 - [ ] Resolve missing administrator prerequisite stack in account ending 3939, Mumbai. Verify CREATE_COMPLETE and the role and bucket outputs. Prerequisite change-set access denied.
 - [ ] Apply corrected AeroWindowMain statement for deployments and jobs in .data/pilot-release-access.json. Publish, then verify application identity in addition to HTTP status. The current HTTP 200 is the Amplify welcome page.
+
+## Public release follow-up
+
+- [x] Publish snapshot build and verify the actual AeroWindow site on the main branch in Chrome at 1440 and 390 pixels. Branch and deployment permissions now work.
+- [ ] Confirm the actual prerequisite stack ARN and outputs in the deployment account. No matching stack or role was visible on the latest check. Deploy the backend, replace the snapshot with the authenticated production build and verify cloud flows.
+
+## Current release gate
+
+- [x] Verify Mumbai artifact bucket, upload artifacts, refresh preview job 2 and test desktop and mobile.
+- [ ] Confirm or create the CloudFormation execution role through the administrator procedure in MUMBAI_RELEASE.md. Run Check, Deploy, Publish and Verify. Confirm authenticated reads, persistent plans and the next ingestion cycle.
