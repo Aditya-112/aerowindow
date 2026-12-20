@@ -14,11 +14,14 @@ createServer(async (req, res) => {
         return;
       }
     }
-    const result = await handler({
-      rawPath: (req.url ?? "/").split("?")[0],
-      body: body || undefined,
-      requestContext: { http: { method: req.method ?? "GET" } },
-    } as APIGatewayProxyEventV2);
+    const result = await handler(
+      {
+        rawPath: (req.url ?? "/").split("?")[0],
+        body: body || undefined,
+        requestContext: { http: { method: req.method ?? "GET" } },
+      } as APIGatewayProxyEventV2,
+      "local",
+    );
     res.writeHead(result.statusCode, result.headers).end(result.body);
   } catch {
     res.writeHead(500).end('{"error":"Internal service error"}');

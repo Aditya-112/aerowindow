@@ -9,8 +9,14 @@ const venueSchema = z.object({
   area: z.string(),
   ...coordinates,
   type: z.string(),
-  sourceUrl: z.string().url(),
-  verifiedAt: z.string().datetime(),
+  sourceUrl: z
+    .string()
+    .url()
+    .regex(/^https:\/\//),
+  verifiedAt: z
+    .string()
+    .datetime()
+    .refine((v) => Date.parse(v) <= Date.now()),
 });
 export async function liveGrounds(): Promise<{
   grounds: Ground[];

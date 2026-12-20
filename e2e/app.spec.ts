@@ -148,3 +148,17 @@ test("command menu and contextual plan requests work", async ({ page }) => {
     .click();
   await expect(page.locator(".plan-request-overlay")).toHaveCount(0);
 });
+
+test("saves a 90-minute plan and exports a calendar", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Estimated PM2.5")).toBeVisible();
+  await navigate(page, "Activity planner");
+  await page.getByLabel("Duration", { exact: true }).selectOption("1.5");
+  await page.getByRole("button", { name: "Find my clear air window" }).click();
+  await page.getByRole("button", { name: "Save plan", exact: true }).click();
+  await expect(page.getByText("Plan saved.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Saved plans \(/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByText("Download calendar event (.ics)").click();
+  expect((await download).suggestedFilename()).toBe("AeroWindow.ics");
+});

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+if (!process.env.AWS_PROFILE?.trim()) delete process.env.AWS_PROFILE;
 const binary = existsSync(".tools/bin/aws") ? ".tools/bin/aws" : "aws";
 const result = spawnSync(
   binary,
@@ -20,7 +21,9 @@ if (result.status !== 0) {
       profile: process.env.AWS_PROFILE ?? "default credential chain",
       region: process.env.AWS_REGION ?? "not configured",
       message:
-        "AWS identity could not be verified. Sign in with your existing AWS CLI/Identity Center workflow; never put access keys in source.",
+        (result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT"
+          ? "AWS CLI missing. Install AWS CLI v2 and reopen PowerShell."
+          : "AWS identity could not be verified. Sign in with your existing AWS CLI/Identity Center workflow; never put access keys in source.",
     }),
   );
   process.exitCode = 1;

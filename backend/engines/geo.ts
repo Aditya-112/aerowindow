@@ -33,6 +33,7 @@ export function estimate(
   pollutant = "pm25",
   config = { tau: 2, epsilon: 0.5, p: 2, radius: 10, maxAge: 6, k: 5 },
 ): Estimate {
+  const coverage = new Map<string, Set<number>>();
   const latest = new Map<string, AirQualityObservation>();
   for (const o of observations) {
     if (
@@ -54,6 +55,9 @@ export function estimate(
       Math.abs(o.longitude) > 180
     )
       continue;
+    const hours = coverage.get(o.stationId) ?? new Set<number>();
+    hours.add(Math.floor(Date.parse(o.measuredAt) / 3600000));
+    coverage.set(o.stationId, hours);
     if (
       !latest.has(o.stationId) ||
       o.measuredAt > latest.get(o.stationId)!.measuredAt
@@ -72,7 +76,12 @@ export function estimate(
   const raw = selected.map((s) => ({
     ...s,
     weight:
-      Math.exp(-s.ageHours / config.tau) /
+      // Modest completeness adjustment, neutral for a single snapshot.
+      ((config.tau === Infinity
+        ? 1
+        : 1 +
+          0.05 * Math.min(5, (coverage.get(s.o.stationId)?.size ?? 1) - 1)) *
+        Math.exp(-s.ageHours / config.tau)) /
       (s.distanceKm + config.epsilon) ** config.p,
   }));
   const total = raw.reduce((s, v) => s + v.weight, 0);

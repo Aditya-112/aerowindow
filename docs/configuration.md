@@ -4,7 +4,7 @@ No secret needs to be posted in chat. Use the ignored root `.env` file for local
 
 ## OpenAQ and live mode
 
-Copy `.env.example` to `.env` if you have not already created one. Set `OPENAQ_API_KEY` locally, `DATA_MODE=live`, and `AWS_REGION` if using AWS. Leave frontend variables free of secrets. Run `npm run check:live`. It performs actual validated provider requests and writes `.data/live-report.json` and `.data/live-dataset.json` only on success. An empty station result is reported as insufficient evidence; it is not replaced by fabricated observations.
+Copy `.env.example` to `.env` if you have not already created one. Set `OPENAQ_API_KEY` locally, `DATA_MODE=live`, and `AWS_REGION` if using AWS. Leave frontend variables free of secrets. Run `npm run check:live`. It performs actual validated provider requests and writes `.data/live-report.json` and `.data/live-dataset.json` after a provider response, including incomplete coverage. Check the exit status before enabling live mode. An empty station result is reported as insufficient evidence; it is not replaced by fabricated observations.
 
 The preferred OpenAQ `/v3/sensors/{id}/hours` endpoint provides comparable hourly averages. Flagged/invalid/null records and incompatible units are rejected. The original period end and retrieval timestamp remain separate.
 
@@ -12,11 +12,11 @@ Restart `npm run dev` after changing `.env`. Live local data is cached atomicall
 
 ## AWS identity and Bedrock
 
-Use an existing signed-in AWS profile and set `AWS_PROFILE` and `AWS_REGION` locally. For IAM Identity Center login, use AWS CLI **v2** (`aws configure sso` / `aws sso login --profile <name>`) or your organization's existing workflow. The isolated `.tools/bin/aws` installed for checks is AWS CLI v1 and can inspect configured credentials, but does not replace the v2 SSO setup workflow. Do not create plaintext access keys for this project.
+Use an existing signed-in AWS profile and set `AWS_PROFILE` and `AWS_REGION` locally. For IAM Identity Center login, use AWS CLI **v2** (`aws configure sso` / `aws sso login --profile <name>`) or your organization's existing workflow. Use AWS CLI v2 for local login. See the [Windows guide](windows.md). Do not create plaintext access keys for this project.
 
 `npm run check:aws` checks STS identity and prints only profile/region and the account suffix. It creates no resources. Set `BEDROCK_MODEL_ID` only after verifying a tool-capable model or inference profile is enabled in your region. SAM also needs its permitted ARN. No model identifier is invented or hardcoded. Missing Bedrock leaves the deterministic planner fully operational.
 
-The local SAM binary is `.tools/bin/sam`. Build and validate without account resources:
+The Makefile expects a separately installed Unix SAM binary at `.tools/bin/sam`. Build and validate without account resources:
 
 ```sh
 npm run build:lambda

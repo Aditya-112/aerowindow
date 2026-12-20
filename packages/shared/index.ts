@@ -5,8 +5,9 @@ export const coordinates = {
 };
 export const observationSchema = z
   .object({
+    sensorId: z.number().int().positive().optional(),
     stationId: z.string(),
-    pollutant: z.enum(["pm25", "pm10"]),
+    pollutant: z.enum(["pm25", "pm10", "no2", "so2", "nh3"]),
     concentration: z.number().finite().nonnegative(),
     unit: z.literal("µg/m³"),
     measuredAt: z.string().datetime(),
@@ -28,6 +29,8 @@ export interface Station {
   source: string;
 }
 export interface Ground {
+  sourceUrl?: string;
+  verifiedAt?: string;
   groundId: string;
   name: string;
   area: string;
@@ -38,6 +41,7 @@ export interface Ground {
 }
 export const forecastSchema = z.object({
   locationId: z.string(),
+  issuedAt: z.string().datetime().nullable().optional(),
   forecastTime: z.string().datetime(),
   pm25: z.number().finite().nonnegative(),
   pm10: z.number().finite().nonnegative(),
@@ -89,6 +93,15 @@ export interface GroundResult extends Ground {
   forecast: Forecast[];
 }
 export interface Dashboard extends Dataset {
+  stationIndices?: Record<
+    string,
+    {
+      end: string;
+      overall: number | null;
+      indices: Record<string, number>;
+      severe: string[];
+    }
+  >;
   results: GroundResult[];
   now: string;
 }
@@ -106,7 +119,12 @@ export const plannerSchema = z
       ),
     earliest: z.number().int().min(0).max(23),
     latest: z.number().int().min(1).max(24),
-    duration: z.number().int().min(1).max(8),
+    duration: z.number().multipleOf(0.5).min(1).max(8),
+    intensity: z.enum(["light", "moderate", "vigorous"]).optional(),
+    maxTemperature: z.number().min(-50).max(60).optional(),
+    maxHumidity: z.number().min(0).max(100).optional(),
+    maxWind: z.number().min(0).max(300).optional(),
+    maxRain: z.number().min(0).max(300).optional(),
     maxTravelKm: z.number().min(0).max(50),
     activity: z.enum(["Cricket practice", "Football", "Running", "Walking"]),
     preference: z.enum(["balanced", "air", "nearby"]).default("balanced"),
@@ -171,6 +189,8 @@ export const datasetSchema = z.object({
       groundId: z.string(),
       name: z.string(),
       area: z.string(),
+      sourceUrl: z.string().url().optional(),
+      verifiedAt: z.string().datetime().optional(),
       ...coordinates,
       travelKm: z.number().nonnegative(),
       type: z.string(),
@@ -180,3 +200,10 @@ export const datasetSchema = z.object({
   forecasts: z.array(forecastSchema),
   warnings: z.array(z.string()),
 });
+
+export interface SavedPlan {
+  id: string;
+  input: PlannerInput;
+  selected: WindowResult;
+  review?: { at: string; alternative: WindowResult | null; changed: boolean };
+}

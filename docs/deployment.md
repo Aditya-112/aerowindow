@@ -1,6 +1,6 @@
 # Deployment and cleanup
 
-**No AWS resources have been created. Obtain explicit approval before executing chargeable provisioning.** Use IAM Identity Center/role credentials, not plaintext AWS keys. Install AWS CLI, SAM CLI, Node 24, and GNU make. Project-local SAM CLI and AWS CLI are now installed in .tools. SAM validation/build pass; account-level checks remain pending. See configuration.md for the v2 Identity Center login workflow.
+**No AWS resources have been created. Obtain explicit approval before executing chargeable provisioning.** Use IAM Identity Center/role credentials, not plaintext AWS keys. Install AWS CLI, SAM CLI, Node 24, and GNU make. The ignored .tools directory is machine-specific. On Windows follow the [local guide](windows.md) for CLI setup and infrastructure checks. Account-level checks remain pending. See configuration.md for the v2 Identity Center login workflow.
 
 1. Verify `npm ci`, lint, typecheck, tests and build. Review provider terms, station coverage and verified venue coordinates.
 2. Create `/aerowindow/openaq-api-key` as an SSM SecureString using the console or a secure local process; never paste it into code or shell history. The default AWS-managed SSM key is assumed. A customer-managed KMS key requires an explicitly scoped kms:Decrypt policy.

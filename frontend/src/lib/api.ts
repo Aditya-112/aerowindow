@@ -6,6 +6,10 @@ import {
 } from "../../../packages/shared/index";
 const API = import.meta.env.VITE_API_URL ?? "";
 export async function request<T>(path: string, body?: unknown): Promise<T> {
+  if (import.meta.env.VITE_PUBLIC_SNAPSHOT === "1")
+    return (await (
+      await import("./snapshot")
+    ).snapshotRequest(path, body)) as T;
   const headers = await authorizationHeaders();
   const response = await fetch(`${API}/api/${path}`, {
     method: body ? "POST" : "GET",

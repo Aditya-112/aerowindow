@@ -36,6 +36,16 @@ export function EvidenceInspector({
         </span>
         <span>{g.estimate.contributions.length} stations</span>
       </div>
+      <p>
+        Heuristic evidence score, not a probability.{" "}
+        {g.sourceUrl?.startsWith("https://") && g.verifiedAt ? (
+          <a href={g.sourceUrl} rel="noreferrer" target="_blank">
+            Venue source · checked {g.verifiedAt.slice(0, 10)}
+          </a>
+        ) : (
+          "Venue coordinates unverified."
+        )}
+      </p>
       <div className="quality-factors">
         {Object.entries(g.estimate.breakdown).map(([key, v]) => (
           <div key={key}>
@@ -50,6 +60,7 @@ export function EvidenceInspector({
       <div className="station-list">
         {g.estimate.contributions.length ? (
           g.estimate.contributions.map((c) => {
+            const index = d.stationIndices?.[c.stationId];
             const name =
               d.stations.find((s) => s.stationId === c.stationId)?.name ??
               c.stationId;
@@ -89,6 +100,17 @@ export function EvidenceInspector({
                 </div>
                 {expanded === c.stationId && (
                   <div className="station-detail">
+                    {index && (
+                      <span>
+                        24 h station AQI estimate (unofficial) ·{" "}
+                        {index.overall ??
+                          (index.severe.length
+                            ? "Severe sub-index outside numeric range"
+                            : "Insufficient coverage")}{" "}
+                        · {Object.keys(index.indices).join(", ").toUpperCase()}{" "}
+                        · through {shortTime(index.end)} IST
+                      </span>
+                    )}
                     <span>
                       Measured PM2.5 <b>{num(c.concentration)} µg/m³</b>
                     </span>

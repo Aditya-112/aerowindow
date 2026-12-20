@@ -1,3 +1,5 @@
+import { reviewPlan } from "../repositories/plans";
+import { calendar } from "../../frontend/src/lib/calendar";
 import { describe, it, expect, vi } from "vitest";
 import { haversine, estimate } from "../engines/geo";
 import {
@@ -200,21 +202,64 @@ describe("additional evidence guards", () => {
         .value,
     ).toBeNull();
   });
-  it("rejects stale forecasts even when local evidence is fresh", () => {
-    const old = {
-      ...dashboard,
-      results: dashboard.results.map((g) => ({
-        ...g,
-        forecast: g.forecast.map((f) => ({
-          ...f,
-          fetchedAt: "2026-12-17T00:00:00Z",
+  it.each(["2026-12-17T00:00:00Z", "2026-12-19T02:30:01Z"])(
+    "rejects out-of-range forecast retrieval time %s",
+    (fetchedAt) => {
+      const old = {
+        ...dashboard,
+        results: dashboard.results.map((g) => ({
+          ...g,
+          forecast: g.forecast.map((f) => ({
+            ...f,
+            fetchedAt,
+          })),
         })),
-      })),
-    };
-    expect(planWindows(old, input).windows).toHaveLength(0);
-  });
+      };
+      expect(planWindows(old, input).windows).toHaveLength(0);
+    },
+  );
   it("does not present an unsupported severe subindex as AQI", () => {
     expect(particulateSubindex("pm25", 400, 1440, 20)).toBeNull();
     expect(particulateSubindex("pm25", 31, 1440, 20)?.value).toBe(51);
   });
+});
+
+it("weights the last half hour and preserves the original during review", () => {
+  const v = { ...input, duration: 1.5 };
+  const w = planWindows(dashboard, v).windows[0];
+  const series = dashboard.results.find(
+    (g) => g.groundId === w.groundId,
+  )!.forecast;
+  const i = series.findIndex((f) => f.forecastTime === w.start);
+  expect(w.exposure).toBeCloseTo(series[i].pm25 + series[i + 1].pm25 / 2);
+  expect(Date.parse(w.end) - Date.parse(w.start)).toBe(5400000);
+  const saved = { input: v, selected: w, id: "1" };
+  expect(reviewPlan(saved, dashboard).changed).toBe(false);
+  expect(reviewPlan(saved, { ...dashboard, results: [] }).changed).toBe(true);
+  expect(saved.selected).toEqual(w);
+  const event = calendar(
+    { ...w, groundName: "Test\nATTENDEE:bad" },
+    v.activity,
+    "demo",
+  );
+  expect(event).toContain("[Synthetic demo]");
+  expect(event).not.toContain("\nATTENDEE:");
+  expect(event).toContain(
+    "DTEND:" + w.end.replace(/[-:]/g, "").replace(".000", ""),
+  );
+});
+
+it("enforces optional weather constraints throughout the window", () => {
+  expect(
+    planWindows(
+      {
+        ...dashboard,
+        results: dashboard.results.map((g) => ({
+          ...g,
+          forecast: g.forecast.map((f) => ({ ...f, precipitation: 1 })),
+        })),
+      },
+      { ...input, maxRain: 0 },
+    ).windows,
+  ).toHaveLength(0);
 });

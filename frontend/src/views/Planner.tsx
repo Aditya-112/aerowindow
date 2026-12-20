@@ -1,5 +1,6 @@
+import { calendar } from "../lib/calendar";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -16,6 +17,7 @@ import {
   istDate,
   istHour,
   type Dashboard,
+  type SavedPlan,
   type Plan,
   type PlannerInput,
   type WindowResult,
@@ -44,6 +46,26 @@ export function Planner({
     [windowIndex, setWindowIndex] = useState(0);
   const result = useMutation({
     mutationFn: (input: PlannerInput) => request<Plan>("plan", input),
+  });
+  const saved = useQuery({
+    queryKey: ["plans", d.mode],
+    queryFn: () => request<SavedPlan[]>("plans"),
+    gcTime: 0,
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (body: unknown) => request<SavedPlan>("plans", body),
+    onSuccess: () => saved.refetch(),
+  });
+  const alerts = useQuery({
+    queryKey: ["alerts"],
+    queryFn: () => request<{ enabled: boolean; available: boolean }>("alerts"),
+    gcTime: 0,
+    retry: false,
+  });
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => request("alerts", { enabled }),
+    onSuccess: () => alerts.refetch(),
   });
   const changed =
     !!submitted && JSON.stringify(form) !== JSON.stringify(submitted);
@@ -153,7 +175,7 @@ export function Planner({
                   value={form.duration}
                   onChange={(e) => update("duration", +e.target.value)}
                 >
-                  {[1, 2, 3, 4].map((h) => (
+                  {[1, 1.5, 2, 2.5, 3, 3.5, 4].map((h) => (
                     <option key={h} value={h}>
                       {h} hour{h > 1 ? "s" : ""}
                     </option>
@@ -224,6 +246,55 @@ export function Planner({
                 </select>
               </label>
             </div>
+            <details>
+              <summary>Intensity and weather limits</summary>
+              <label className="field">
+                Intensity
+                <select
+                  value={form.intensity ?? ""}
+                  onChange={(e) =>
+                    update(
+                      "intensity",
+                      (e.target.value ||
+                        undefined) as PlannerInput["intensity"],
+                    )
+                  }
+                >
+                  <option value="">Activity default</option>
+                  <option value="light">Light</option>
+                  <option value="moderate">Moderate</option>
+                  <option value="vigorous">Vigorous</option>
+                </select>
+              </label>
+              {(
+                [
+                  ["maxTemperature", "Temperature (°C)", -50, 60],
+                  ["maxHumidity", "Humidity (%)", 0, 100],
+                  ["maxWind", "Wind (km/h)", 0, 300],
+                  ["maxRain", "Precipitation (mm)", 0, 300],
+                ] as const
+              ).map(([key, label, min, max]) => (
+                <label className="field" key={key}>
+                  Maximum {label}
+                  <input
+                    type="number"
+                    step="any"
+                    min={min}
+                    max={max}
+                    placeholder="No limit"
+                    value={form[key] ?? ""}
+                    onChange={(e) =>
+                      update(
+                        key,
+                        e.target.value === ""
+                          ? undefined
+                          : Number(e.target.value),
+                      )
+                    }
+                  />
+                </label>
+              ))}
+            </details>
           </fieldset>
           <Button
             disabled={!valid || result.isPending}
@@ -245,6 +316,69 @@ export function Planner({
           </p>
         </form>
         <div className="planner-results">
+          {alerts.data?.available && (
+            <label>
+              <input
+                type="checkbox"
+                checked={alerts.data.enabled}
+                disabled={toggle.isPending}
+                onChange={(e) => toggle.mutate(e.target.checked)}
+              />{" "}
+              Email me when a saved plan needs review (confirmed subscription
+              required)
+            </label>
+          )}
+          {toggle.isError && <p role="alert">{toggle.error.message}</p>}
+          {saved.isError && (
+            <p role="alert">
+              Saved plans unavailable. You can still plan a session.
+            </p>
+          )}
+          {!!saved.data?.length && (
+            <details>
+              <summary>Saved plans ({saved.data.length})</summary>
+              {saved.data.map((p) => (
+                <article key={p.id}>
+                  <h3>
+                    {p.input.activity} · {p.selected.groundName}
+                  </h3>
+                  <p>
+                    {dateLabel(p.selected.start)} ·{" "}
+                    {shortTime(p.selected.start)}–{shortTime(p.selected.end)}{" "}
+                    IST
+                  </p>
+                  {p.review?.changed && (
+                    <p>
+                      Review recommended.{" "}
+                      {p.review.alternative
+                        ? "Consider " +
+                          p.review.alternative.groundName +
+                          " at " +
+                          shortTime(p.review.alternative.start) +
+                          " IST."
+                        : "Check the latest conditions or consider an indoor session."}{" "}
+                      Your event is unchanged.
+                    </p>
+                  )}
+                  <button type="button" onClick={() => setForm(p.input)}>
+                    Reuse preferences
+                  </button>
+                  {" · "}
+                  <a
+                    download="AeroWindow.ics"
+                    href={
+                      "data:text/calendar;charset=utf-8," +
+                      encodeURIComponent(
+                        calendar(p.selected, p.input.activity, d.mode),
+                      )
+                    }
+                  >
+                    Export event
+                  </a>
+                </article>
+              ))}
+            </details>
+          )}
           {result.isError && (
             <div className="error-state" role="alert">
               {result.error.message}
@@ -347,6 +481,37 @@ export function Planner({
                       </span>
                     ))}
                   </div>
+                  {!changed && !result.isPending && (
+                    <a
+                      download="AeroWindow.ics"
+                      href={
+                        "data:text/calendar;charset=utf-8," +
+                        encodeURIComponent(
+                          calendar(current, submitted.activity, d.mode),
+                        )
+                      }
+                    >
+                      Download calendar event (.ics)
+                    </a>
+                  )}
+                  {import.meta.env.VITE_PUBLIC_SNAPSHOT !== "1" &&
+                    !changed &&
+                    !result.isPending && (
+                      <Button
+                        disabled={save.isPending}
+                        onClick={() =>
+                          save.mutate({
+                            input: submitted,
+                            start: current.start,
+                            groundId: current.groundId,
+                          })
+                        }
+                      >
+                        Save plan
+                      </Button>
+                    )}
+                  {save.isError && <p role="alert">{save.error.message}</p>}
+                  {save.isSuccess && <p role="status">Plan saved.</p>}
                   <Exposure w={current} earliest={submitted.earliest} />
                   <div className="alternatives-heading">
                     <Label>OTHER ELIGIBLE OPTIONS</Label>
