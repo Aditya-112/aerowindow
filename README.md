@@ -56,7 +56,7 @@ npm run dev:demo
 
 For live observations, set `DATA_MODE=live` and `OPENAQ_API_KEY` in the ignored `.env` file. The optional language service needs a signed-in AWS profile, region and `BEDROCK_MODEL_ID`. Keep provider credentials on the server.
 
-Open the [live application](https://main.d29kpr7h69c1vt.amplifyapp.com/) with a Cognito login, or use the [public judge demo](https://demo.d29kpr7h69c1vt.amplifyapp.com/) without signing in. The demo replays an OpenAQ and Open-Meteo snapshot. See [deployment status](DEPLOYMENT_STATUS.md) for AWS verification and [configuration](docs/configuration.md) for local setup.
+Open the [live application](https://main.d29kpr7h69c1vt.amplifyapp.com/) with an email-verified Cognito account, or use the [public judge demo](https://demo.d29kpr7h69c1vt.amplifyapp.com/) without signing in. The demo replays an OpenAQ and Open-Meteo snapshot. See [deployment status](DEPLOYMENT_STATUS.md) for AWS verification and [configuration](docs/configuration.md) for local setup.
 
 ## Checks
 

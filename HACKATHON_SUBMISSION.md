@@ -16,7 +16,7 @@ Open the **public judge demo** without an account. Select **NSUT Sports Ground**
 
 In **Activity planner**, try the default two-hour cricket practice for 9 a.m. to 5 p.m. IST. In this replay, no continuous window meets the checks, so AeroWindow explains the exclusions and suggests staying indoors. The planner can withhold a recommendation when the evidence or conditions do not support one.
 
-The public demo replays the OpenAQ and Open-Meteo snapshot captured on **20 December 2026 at 22:05 IST**. It contains **7 monitoring stations, 367 observations, and 288 ground-level hourly forecast rows**. Simulations and planning run in the browser against that snapshot. The live application uses current ingestions and requires Cognito sign-in for live data and account features.
+The public demo replays the OpenAQ and Open-Meteo snapshot captured on **20 December 2026 at 22:05 IST**. It contains **7 monitoring stations, 367 observations, and 288 ground-level hourly forecast rows**. Simulations and planning run in the browser against that snapshot. The live application uses current ingestions. Anyone can create a Cognito account with email verification to access live data and personal saved plans.
 
 ## What runs on AWS
 
