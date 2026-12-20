@@ -22,7 +22,10 @@ try {
   await writeFile(".data/live-dataset.json", JSON.stringify(data, null, 2));
   await writeFile(".data/live-report.json", JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
-  if (!data.observations.length || !data.forecasts.length) {
+  if (
+    !report.groundsWithEvidence ||
+    !data.forecasts.some((f) => Date.parse(f.forecastTime) >= Date.now())
+  ) {
     console.error(
       "Providers responded, but required local evidence is incomplete. No live recommendation can be claimed.",
     );

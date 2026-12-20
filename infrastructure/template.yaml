@@ -22,19 +22,36 @@ Parameters:
   BedrockModelArn:
     Type: String
     Default: ""
+  EnableAlerts:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  ReserveConcurrency:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+  PilotBoundaryArn:
+    Type: String
+    Default: ''
   IngestionRate:
     Type: String
     Default: rate(30 minutes)
 Conditions:
+  HasReservation: !Equals [!Ref ReserveConcurrency, "true"]
+  HasPilotBoundary: !Not [!Equals [!Ref PilotBoundaryArn, '']]
+  AlertsEnabled: !Equals [!Ref EnableAlerts, "true"]
   HasBedrock: !Not [!Equals [!Ref BedrockModelArn, ""]]
 Globals:
   Function:
+    PermissionsBoundary: !If [HasPilotBoundary, !Ref PilotBoundaryArn, !Ref 'AWS::NoValue']
     Runtime: nodejs24.x
     Timeout: 90
     MemorySize: 512
     Architectures: [arm64]
     Environment:
       Variables:
+        ALERT_TOPIC_PREFIX: !If [AlertsEnabled, !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AWS::StackName}-plan-', ""]
+        PLANS_TABLE: !Ref Plans
         DATA_MODE: live
         REPOSITORY: dynamo
         STATIONS_TABLE: !Ref Stations
@@ -64,6 +81,19 @@ Resources:
       DefaultRouteSettings:
         ThrottlingBurstLimit: 10
         ThrottlingRateLimit: 5
+  Plans:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: owner, AttributeType: S }
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: owner, KeyType: HASH }
+        - { AttributeName: id, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: expires, Enabled: true }
   Stations:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
@@ -141,8 +171,32 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: api.handler
-      Policies: [!Ref ReadPolicy]
+      Policies:
+        - !Ref ReadPolicy
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Plans.Arn
+        - !If
+          - AlertsEnabled
+          - Statement:
+              - Effect: Allow
+                Action: [sns:ListSubscriptionsByTopic]
+                Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AWS::StackName}-plan-*'
+          - !Ref AWS::NoValue
       Events:
+        GetAlerts:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/alerts, Method: GET }
+        SetAlerts:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/alerts, Method: POST }
+        ListPlans:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/plans, Method: GET }
+        SavePlan:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/plans, Method: POST }
         Health:
           {
             Type: HttpApi,
@@ -179,19 +233,23 @@ Resources:
     Properties:
       CodeUri: ../.lambda/
       Handler: api.handler
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If [HasReservation, 2, !Ref 'AWS::NoValue']
       Environment:
         Variables:
           BEDROCK_MODEL_ID: !Ref BedrockModelId
       Policies:
         - !Ref ReadPolicy
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt Plans.Arn
         - !If
           - HasBedrock
           - Statement:
               - Effect: Allow
                 Action:
                   - bedrock:InvokeModel
-                Resource: !Ref BedrockModelArn
+                Resource: !Split [",", !Ref BedrockModelArn]
           - !Ref AWS::NoValue
       Events:
         Assistant:
@@ -205,11 +263,23 @@ Resources:
       CodeUri: ../.lambda/
       Handler: api.ingestionHandler
       Timeout: 300
-      ReservedConcurrentExecutions: 1
+      ReservedConcurrentExecutions: !If [HasReservation, 1, !Ref 'AWS::NoValue']
       Environment:
         Variables:
           OPENAQ_PARAMETER: !Ref OpenAQParameter
       Policies:
+        - !Ref ReadPolicy
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:UpdateItem, dynamodb:GetItem]
+              Resource: !GetAtt Plans.Arn
+        - !If
+          - AlertsEnabled
+          - Statement:
+              - Effect: Allow
+                Action: [sns:ListSubscriptionsByTopic, sns:Publish]
+                Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AWS::StackName}-plan-*'
+          - !Ref AWS::NoValue
         - Statement:
             - Effect: Allow
               Action:
@@ -232,6 +302,7 @@ Resources:
   ScheduleRole:
     Type: AWS::IAM::Role
     Properties:
+      PermissionsBoundary: !If [HasPilotBoundary, !Ref PilotBoundaryArn, !Ref 'AWS::NoValue']
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

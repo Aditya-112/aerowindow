@@ -9,7 +9,7 @@ import {
 import { liveGrounds } from "./grounds";
 import { boundedMap, fetchJson } from "./http";
 const locationSchema = z.object({
-  id: z.number(),
+  id: z.number().int().positive(),
   name: z.string(),
   coordinates: z.object({
     latitude: z.number().min(-90).max(90),
@@ -17,7 +17,7 @@ const locationSchema = z.object({
   }),
   sensors: z.array(
     z.object({
-      id: z.number(),
+      id: z.number().int().positive(),
       parameter: z.object({ name: z.string(), units: z.string() }),
     }),
   ),
@@ -64,15 +64,25 @@ export async function liveDataset(): Promise<Dataset> {
       "Live observations require a server-side OpenAQ API key or SSM parameter. Demo mode remains available.",
     );
   const headers = { "X-API-Key": key };
-  const fetchedAt = new Date().toISOString();
-  const locations = z
-    .object({ results: z.array(locationSchema) })
-    .parse(
-      await fetchJson(
-        "https://api.openaq.org/v3/locations?coordinates=28.6091,77.0373&radius=10000&limit=100",
-        headers,
-      ),
-    ).results;
+
+  const byId = new Map<number, z.infer<typeof locationSchema>>();
+  for (let page = 1; page <= 10; page++) {
+    const { results } = z
+      .object({ results: z.array(locationSchema) })
+      .parse(
+        await fetchJson(
+          "https://api.openaq.org/v3/locations?coordinates=28.6091,77.0373&radius=10000&limit=100&page=" +
+            page,
+          headers,
+        ),
+      );
+    const previous = byId.size;
+    for (const station of results) byId.set(station.id, station);
+    if (results.length < 100) break;
+    if (page === 10 || byId.size === previous)
+      throw new Error("OpenAQ station pagination incomplete");
+  }
+  const locations = [...byId.values()];
   const stations = locations.map((l) => ({
     stationId: String(l.id),
     name: l.name,
@@ -85,7 +95,9 @@ export async function liveDataset(): Promise<Dataset> {
   const lists = await boundedMap(
     locations.flatMap((l) =>
       l.sensors
-        .filter((s) => ["pm25", "pm10"].includes(s.parameter.name))
+        .filter((s) =>
+          ["pm25", "pm10", "no2", "so2", "nh3"].includes(s.parameter.name),
+        )
         .map((s) => ({ l, s })),
     ),
     async ({ l, s }) => {
@@ -97,7 +109,7 @@ export async function liveDataset(): Promise<Dataset> {
         .object({ results: z.array(z.unknown()) })
         .parse(
           await fetchJson(
-            `https://api.openaq.org/v3/sensors/${s.id}/hours?limit=24&datetime_from=${encodeURIComponent(new Date(Date.now() - 6 * 3600000).toISOString())}`,
+            `https://api.openaq.org/v3/sensors/${s.id}/hours?limit=48&datetime_from=${encodeURIComponent(new Date(Date.now() - 26 * 3600000).toISOString())}`,
             headers,
           ),
         );
@@ -110,6 +122,15 @@ export async function liveDataset(): Promise<Dataset> {
           return [];
         }
         const m = checked.data;
+        if (
+          Date.parse(m.period.datetimeTo.utc) -
+            Date.parse(m.period.datetimeFrom.utc) !==
+            3600000 ||
+          Date.parse(m.period.datetimeTo.utc) > Date.now()
+        ) {
+          warnings.push("Excluded incomplete hour from sensor " + s.id);
+          return [];
+        }
         if (m.flagInfo?.hasFlags) {
           warnings.push(`Excluded flagged observation from sensor ${s.id}`);
           return [];
@@ -126,12 +147,13 @@ export async function liveDataset(): Promise<Dataset> {
         }
 
         const record = observationSchema.safeParse({
+          sensorId: s.id,
           stationId: String(l.id),
           pollutant: s.parameter.name,
           concentration: m.value,
           unit: "µg/m³",
           measuredAt: m.period.datetimeTo.utc,
-          fetchedAt,
+          fetchedAt: new Date().toISOString(),
           ...l.coordinates,
           source: "OpenAQ v3",
           averagingPeriodMinutes:
@@ -189,7 +211,8 @@ export async function liveDataset(): Promise<Dataset> {
           windDirection: weather.hourly.wind_direction_10m[j],
           precipitation: weather.hourly.precipitation[j],
           source: "Open-Meteo / CAMS modeled forecast",
-          fetchedAt,
+          issuedAt: null,
+          fetchedAt: new Date().toISOString(),
         });
         if (f.success) out.push(f.data);
         else warnings.push(`Forecast gap at ${t}`);
@@ -206,7 +229,7 @@ export async function liveDataset(): Promise<Dataset> {
     warnings.push("No OpenAQ stations returned in the campus radius.");
   return {
     mode: "live",
-    updatedAt: fetchedAt,
+    updatedAt: new Date().toISOString(),
     stations,
     observations: [...unique.values()],
     grounds,

@@ -65,15 +65,22 @@ test("generates windows and refuses insufficient travel coverage", async ({
     ),
   ).toBe(true);
 });
-test("plan requests show an unavailable service", async ({ page }) => {
+test("plan requests identify missing details", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Estimated PM2.5")).toBeVisible();
   await navigate(page, "Plan request");
   await page.getByLabel("Describe your session").fill("Plan cricket tomorrow");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(
-    page.getByText("Planning service unavailable", { exact: true }),
+    page.getByText("Check your request", { exact: true }),
   ).toBeVisible();
+  await page
+    .getByLabel("Describe your session")
+    .fill(
+      "Find a 90-minute football practice window tomorrow near NSUT between 6 AM and 10 AM.",
+    );
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText(/Football · .*90 min/)).toBeVisible();
 });
 test("what-if controls call the real full simulation engine", async ({
   page,
@@ -139,7 +146,7 @@ test("command menu and contextual plan requests work", async ({ page }) => {
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(
     page.getByRole("heading", {
-      name: "Planning service unavailable",
+      name: "Check your request",
       exact: true,
     }),
   ).toBeVisible();
@@ -147,4 +154,18 @@ test("command menu and contextual plan requests work", async ({ page }) => {
     .getByRole("button", { name: "Close request", exact: true })
     .click();
   await expect(page.locator(".plan-request-overlay")).toHaveCount(0);
+});
+
+test("saves a 90-minute plan and exports a calendar", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Estimated PM2.5")).toBeVisible();
+  await navigate(page, "Activity planner");
+  await page.getByLabel("Duration", { exact: true }).selectOption("1.5");
+  await page.getByRole("button", { name: "Find my clear air window" }).click();
+  await page.getByRole("button", { name: "Save plan", exact: true }).click();
+  await expect(page.getByText("Plan saved.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Saved plans \(/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByText("Download calendar event (.ics)").click();
+  expect((await download).suggestedFilename()).toBe("AeroWindow.ics");
 });

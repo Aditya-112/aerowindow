@@ -1,0 +1,7 @@
+# Cost planning
+
+Thirty-day pilot with 100 users, ten dashboard loads per user, 100 saved plans and two static builds per week. A 30-minute schedule makes 1,440 ingestions. At 7 stations, 440 observations, 4 venues and 288 forecast rows per cycle, allow about 2,128,320 environmental item writes including duplicate snapshot records, plus 1,440 manifests. Actual write units depend on item sizes and indexes. Seven days of snapshots represent roughly 248,304 rows before delayed TTL removal. A full plan scan per cycle reads up to 144,000 plan rows at this assumed population. Replace the scan with a due-time index before scaling.
+
+At 512 MB and an assumed 20 seconds per ingestion allow 14,400 GB-seconds plus API Lambda compute. Assume 5,000 API calls, 40 build minutes, 2 GB static transfer and 0.5 GB logs. Bedrock and notifications are excluded while disabled. Enter these quantities in [AWS Pricing Calculator](https://calculator.aws/) for Mumbai and include Cognito, CloudWatch alarm, Scheduler, Parameter Store and artifact storage. No verified account-specific dollar quote. Start with a proposed USD 10 monthly budget and 50%, 80% and 100% alerts. Alerts do not cap charges.
+
+After explicit cleanup approval disable scheduling and branch builds, export required user data, review stack ownership and remove only approved stacks and artifacts. Separately review retained tables, pool deletion protection, logs, Amplify, SSM and buckets. Verify charges after cleanup. Never delete shared resources as part of pilot cleanup.

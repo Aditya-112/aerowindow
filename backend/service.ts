@@ -1,8 +1,9 @@
+import { buildDashboard } from "./engines/dashboard";
 import type { Dashboard, Dataset } from "../packages/shared/index";
 import { demoDataset } from "./providers/demo";
 import { liveDataset } from "./providers/live";
 import { repository } from "./repositories/index";
-import { estimate } from "./engines/geo";
+
 let inflight: Promise<Dataset> | undefined;
 export async function ingest() {
   const data =
@@ -11,7 +12,7 @@ export async function ingest() {
   return data;
 }
 export async function dashboard(): Promise<Dashboard> {
-  const now = new Date();
+  const requestedAt = Date.now();
   let data = await repository.load();
   if (!data && process.env.REPOSITORY === "dynamo")
     throw new Error(
@@ -27,7 +28,7 @@ export async function dashboard(): Promise<Dashboard> {
   if (
     !data ||
     (process.env.REPOSITORY !== "dynamo" &&
-      +now - Date.parse(data.updatedAt) > maxAge)
+      requestedAt - Date.parse(data.updatedAt) > maxAge)
   ) {
     inflight ??= ingest().finally(() => {
       inflight = undefined;
@@ -41,18 +42,7 @@ export async function dashboard(): Promise<Dashboard> {
       );
     }
   }
-  const warnings = [...data.warnings, ...refreshWarnings];
-  if (+now - Date.parse(data.updatedAt) > 3600000)
-    warnings.push("Cached ingestion is more than one hour old.");
-  return {
-    ...data,
-    warnings,
-    now: now.toISOString(),
-    results: data.grounds.map((g) => ({
-      ...g,
-      estimate: estimate(g, data.observations, now),
-      pm10: estimate(g, data.observations, now, "pm10"),
-      forecast: data.forecasts.filter((f) => f.locationId === g.groundId),
-    })),
-  };
+  // Evaluate evidence after asynchronous acquisition completes.
+  const now = new Date();
+  return buildDashboard(data, now, refreshWarnings);
 }

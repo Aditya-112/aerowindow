@@ -1,3 +1,6 @@
+import { sessionReply } from "../engines/session";
+import { simulate, simulationSchema } from "../engines/simulator";
+import { listPlans } from "../repositories/plans";
 import {
   BedrockRuntimeClient,
   ConverseCommand,
@@ -25,6 +28,8 @@ const exposure = z
   })
   .strict();
 export const toolSchemas = {
+  simulateScenario: simulationSchema,
+  getSavedPlans: z.object({}).strict(),
   findGrounds: z.object({}).strict(),
   getAirQuality: selection,
   getForecast: selection,
@@ -53,7 +58,15 @@ const planJson = {
     date: { type: "string", description: "YYYY-MM-DD in Asia/Kolkata" },
     earliest: { type: "integer" },
     latest: { type: "integer" },
-    duration: { type: "integer" },
+    duration: {
+      type: "number",
+      description: "Hours in half-hour steps, e.g. 1.5 for 90 minutes",
+    },
+    intensity: { type: "string", enum: ["light", "moderate", "vigorous"] },
+    maxTemperature: { type: "number" },
+    maxHumidity: { type: "number" },
+    maxWind: { type: "number" },
+    maxRain: { type: "number" },
     maxTravelKm: { type: "number" },
     activity: {
       type: "string",
@@ -77,26 +90,46 @@ const tools: Tool[] = Object.keys(toolSchemas).map((name) => ({
     name,
     description: `Execute deterministic AeroWindow ${name}; use returned evidence and eligibility exactly.`,
     inputSchema: {
-      json: (name === "findGrounds"
-        ? { type: "object", properties: {}, additionalProperties: false }
-        : name === "recommendWindow"
-          ? planJson
-          : name === "compareExposure"
-            ? {
-                type: "object",
-                properties: {
-                  concentration: { type: "number" },
-                  duration: { type: "number" },
-                  alternativeConcentration: { type: "number" },
-                },
-                required: [
-                  "concentration",
-                  "duration",
-                  "alternativeConcentration",
-                ],
-                additionalProperties: false,
-              }
-            : selectionJson) as NonNullable<
+      json: (name === "simulateScenario"
+        ? {
+            type: "object",
+            properties: {
+              groundId: { type: "string" },
+              stationId: { type: "string" },
+              ageHours: { type: "number" },
+              distanceKm: { type: "number" },
+              concentration: { type: "number" },
+              planner: planJson,
+            },
+            required: [
+              "groundId",
+              "stationId",
+              "ageHours",
+              "distanceKm",
+              "concentration",
+            ],
+            additionalProperties: false,
+          }
+        : name === "getSavedPlans" || name === "findGrounds"
+          ? { type: "object", properties: {}, additionalProperties: false }
+          : name === "recommendWindow"
+            ? planJson
+            : name === "compareExposure"
+              ? {
+                  type: "object",
+                  properties: {
+                    concentration: { type: "number" },
+                    duration: { type: "number" },
+                    alternativeConcentration: { type: "number" },
+                  },
+                  required: [
+                    "concentration",
+                    "duration",
+                    "alternativeConcentration",
+                  ],
+                  additionalProperties: false,
+                }
+              : selectionJson) as NonNullable<
         NonNullable<ToolSpecification["inputSchema"]>["json"]
       >,
     },
@@ -106,6 +139,7 @@ export async function executeTool(
   name: string,
   input: unknown,
   context?: Dashboard,
+  owner?: string,
 ) {
   if (!Object.hasOwn(toolSchemas, name)) throw new Error("Unknown tool");
   const parsed = toolSchemas[name as keyof typeof toolSchemas].parse(input);
@@ -118,7 +152,13 @@ export async function executeTool(
       limitation: "Concentration-time proxy, not inhaled dose or medical risk",
     };
   }
+  if (name === "getSavedPlans") {
+    if (!owner) throw new Error("Sign in required");
+    return (await listPlans(owner)).slice(0, 3);
+  }
   const d = context ?? (await dashboard());
+  if (name === "simulateScenario")
+    return { hypothetical: true, result: simulate(d, parsed) };
   if (name === "findGrounds") return d.grounds;
   if (name === "recommendWindow") return planWindows(d, parsed as PlannerInput);
   const ids = selection.parse(parsed).groundIds;
@@ -159,6 +199,7 @@ export async function assistant(
     client: Pick<BedrockRuntimeClient, "send">;
     data: () => Promise<Dashboard>;
   },
+  owner?: string,
 ): Promise<AssistantResponse> {
   const modelId = process.env.BEDROCK_MODEL_ID;
   const response: AssistantResponse = {
@@ -172,12 +213,15 @@ export async function assistant(
     mode: process.env.DATA_MODE === "live" ? "live" : "demo",
     usage: { inputTokens: 0, outputTokens: 0 },
   };
-  if (!modelId) return response;
+  if (!modelId)
+    return sessionReply(message, await (dependencies?.data ?? dashboard)());
   const signal = AbortSignal.timeout(24000),
     context = await (dependencies?.data ?? dashboard)();
   response.mode = context.mode;
   const client = dependencies?.client ?? new BedrockRuntimeClient({});
   const messages: Message[] = [{ role: "user", content: [{ text: message }] }];
+  let summary =
+    "Please specify the activity, duration, grounds, date, available hours and travel limit.";
   for (let turn = 0; turn < 5; turn++) {
     signal.throwIfAborted();
     if (JSON.stringify(messages).length > 64000)
@@ -220,7 +264,14 @@ export async function assistant(
         message:
           lastPlan && !lastPlan.windows.length
             ? `${lastPlan.message} ${lastPlan.policy}`
-            : (output.content?.map((c) => c.text ?? "").join("\n") ?? ""),
+            : (context.mode === "demo" ? "Synthetic demo. " : "") +
+              (lastPlan
+                ? lastPlan.message +
+                  " " +
+                  lastPlan.windows[0].reasons.join(". ") +
+                  ". " +
+                  lastPlan.policy
+                : summary),
       };
     }
     const content: NonNullable<Message["content"]> = [];
@@ -232,13 +283,71 @@ export async function assistant(
         began = Date.now();
       response.tools.push(name);
       try {
-        const value = await executeTool(name, call.input, context);
+        const value = await executeTool(name, call.input, context, owner);
         response.toolEvents.push({
           name,
           status: "completed",
           durationMs: Date.now() - began,
         });
         if (name === "recommendWindow") response.plans.push(value as Plan);
+        else if (name === "getSavedPlans")
+          summary =
+            z
+              .array(
+                z.object({
+                  input: plannerSchema,
+                  selected: z.object({
+                    groundName: z.string(),
+                    start: z.string(),
+                    exposure: z.number(),
+                  }),
+                }),
+              )
+              .parse(value)
+              .map(
+                (p) =>
+                  p.input.activity +
+                  " at " +
+                  p.selected.groundName +
+                  " " +
+                  p.selected.start +
+                  " · " +
+                  p.selected.exposure.toFixed(1) +
+                  " µg·h/m³",
+              )
+              .join("\n") || "No saved plans.";
+        else if (name === "simulateScenario")
+          summary =
+            "Hypothetical scenario only. Inspect the what-if simulator for changes in station evidence.";
+        else if (name === "findGrounds")
+          summary = context.grounds.map((g) => g.name).join(", ");
+        else if (name === "compareExposure")
+          summary =
+            "For a concentration-time comparison, use the activity planner with your preferred start time.";
+        else {
+          const ids = selection.parse(call.input).groundIds;
+          summary = context.results
+            .filter((g) => ids.includes(g.groundId))
+            .map((g) => {
+              const f = g.forecast.find((f) => f.forecastTime >= context.now);
+              return (
+                g.name +
+                " · " +
+                (name === "getForecast"
+                  ? f
+                    ? f.forecastTime + " modeled PM2.5 " + f.pm25 + " µg/m³"
+                    : "No upcoming forecast"
+                  : g.estimate.value === null
+                    ? "Insufficient observations"
+                    : "Estimated PM2.5 " +
+                      g.estimate.value.toFixed(1) +
+                      " µg/m³ · heuristic quality " +
+                      g.estimate.quality +
+                      "/100")
+              );
+            })
+            .join("\n");
+        }
         const ids =
           typeof call.input === "object" &&
           call.input &&

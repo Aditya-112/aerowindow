@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:live": "node scripts/local.mjs live",
+    "dev:demo": "node scripts/local.mjs demo",
+    "preflight": "node scripts/preflight.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch backend/local.ts",
-    "dev:web": "vite --host 0.0.0.0 --config frontend/vite.config.ts",
+    "dev:web": "vite --host 127.0.0.1 --config frontend/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "npm run typecheck && vite build --config frontend/vite.config.ts",
@@ -18,12 +22,15 @@
     "build:lambda": "node scripts/build-lambda.mjs",
     "check:live": "node --import tsx scripts/check-live.ts",
     "check:aws": "node --import tsx scripts/check-aws.ts",
-    "export:history": "node --import tsx scripts/export-history.ts"
+    "export:history": "node --import tsx scripts/export-history.ts",
+    "check:config": "node --import tsx scripts/check-config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.0.0",
     "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/client-sns": "^3.1194.0",
     "@aws-sdk/client-ssm": "^3.0.0",
+    "@aws-sdk/credential-provider-sso": "3.974.2",
     "@aws-sdk/lib-dynamodb": "^3.0.0",
     "@radix-ui/react-slot": "^1.2.0",
     "@tanstack/react-query": "^5.0.0",

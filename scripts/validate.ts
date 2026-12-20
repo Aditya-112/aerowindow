@@ -13,12 +13,25 @@ const observations = z
   .filter((o) => o.pollutant === "pm25" && o.averagingPeriodMinutes === 60);
 const errors: Record<string, number[]> = {
   nearest: [],
+  persistence: [],
   idw: [],
   spatiotemporal: [],
 };
 let missing = 0;
 for (const target of observations) {
   const cutoff = new Date(target.measuredAt);
+  // Persistence alone may use earlier data from the target station.
+  const prior = observations
+    .filter(
+      (o) =>
+        o.stationId === target.stationId &&
+        Date.parse(o.measuredAt) < +cutoff &&
+        Date.parse(o.measuredAt) >= +cutoff - 6 * 3600000 &&
+        Date.parse(o.fetchedAt) <= +cutoff,
+    )
+    .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+  if (prior)
+    errors.persistence.push(prior.concentration - target.concentration);
   const evidence = observations.filter(
     (o) =>
       o.stationId !== target.stationId &&
@@ -44,7 +57,8 @@ for (const target of observations) {
   if (haversine(target, target) !== 0)
     throw new Error("Invalid coordinate data");
   errors.nearest.push(nearest.concentration - target.concentration);
-  errors.idw.push(standard.value! - target.concentration);
+  if (standard.value !== null)
+    errors.idw.push(standard.value - target.concentration);
   errors.spatiotemporal.push(proposed.value - target.concentration);
 }
 const metrics = Object.fromEntries(
@@ -52,6 +66,7 @@ const metrics = Object.fromEntries(
     k,
     {
       sampleCount: e.length,
+      coverage: observations.length ? e.length / observations.length : null,
       mae: e.length ? e.reduce((s, v) => s + Math.abs(v), 0) / e.length : null,
       rmse: e.length
         ? Math.sqrt(e.reduce((s, v) => s + v * v, 0) / e.length)
@@ -77,7 +92,7 @@ console.log(
         : null,
       metrics,
       limitations:
-        "Retrospective leave-one-station-out evaluation; fetchedAt must represent actual historical availability. No parameter tuning on this evaluation set.",
+        "Retrospective leave-one-station-out evaluation; fetchedAt must represent actual historical availability. Persistence uses the last known target reading within six hours. Coverage varies by method. No parameter tuning on this evaluation set.",
     },
     null,
     2,

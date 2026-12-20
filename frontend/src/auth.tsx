@@ -11,7 +11,8 @@ const manager =
         redirect_uri: window.location.origin + "/",
         post_logout_redirect_uri: window.location.origin + "/",
         response_type: "code",
-        scope: "openid email profile",
+        disablePKCE: false,
+        scope: "openid email",
         automaticSilentRenew: true,
         userStore: new WebStorageStateStore({ store: window.sessionStorage }),
       })
@@ -89,7 +90,18 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
       <button
         className="signout-button"
         onClick={() =>
-          manager.signoutRedirect().catch(() => setError("Unable to sign out."))
+          (async () => {
+            const domain = import.meta.env.VITE_COGNITO_LOGIN_ORIGIN;
+            if (!domain) return manager.signoutRedirect();
+            const url = new URL("/logout", domain);
+            if (url.protocol !== "https:")
+              throw new Error("Invalid login domain");
+            url.searchParams.set("client_id", clientId);
+            url.searchParams.set("logout_uri", window.location.origin + "/");
+            await manager.removeUser();
+            setSignedIn(false);
+            window.location.assign(url.href);
+          })().catch(() => setError("Unable to sign out."))
         }
       >
         Sign out

@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Administrator-reviewed Mumbai deployment prerequisites for the AeroWindow pilot
+Resources:
+  Artifacts:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'aerowindow-sam-${AWS::AccountId}-${AWS::Region}'
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+  PilotBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: AeroWindowPilotRuntimeBoundary
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/aerowindow-*'
+          - Effect: Allow
+            Action: [dynamodb:Scan, dynamodb:Query, dynamodb:GetItem, dynamodb:BatchWriteItem, dynamodb:PutItem, dynamodb:UpdateItem]
+            Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/aerowindow-*'
+          - Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/aerowindow/openaq-api-key'
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:aerowindow-IngestionFunction-*'
+  DeploymentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AeroWindowPilotCloudFormation
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudformation.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProvisionPilot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub '${Artifacts.Arn}/*'
+              - Effect: Allow
+                Action: [lambda:CreateFunction, lambda:GetFunction, lambda:GetFunctionConfiguration, lambda:GetFunctionConcurrency, lambda:PutFunctionConcurrency, lambda:ListTags, lambda:TagResource, lambda:AddPermission, lambda:GetPolicy, lambda:GetRuntimeManagementConfig]
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:aerowindow-*'
+              - Effect: Allow
+                Action: [dynamodb:CreateTable, dynamodb:DescribeTable, dynamodb:DescribeTimeToLive, dynamodb:UpdateTimeToLive, dynamodb:UpdateContinuousBackups, dynamodb:DescribeContinuousBackups, dynamodb:ListTagsOfResource, dynamodb:TagResource]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/aerowindow-*'
+              - Effect: Allow
+                Action: iam:CreateRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aerowindow-*'
+                Condition:
+                  ArnEquals:
+                    iam:PermissionsBoundary: !Ref PilotBoundary
+              - Effect: Allow
+                Action: [iam:GetRole, iam:TagRole, iam:ListRoleTags, iam:ListRolePolicies, iam:GetRolePolicy, iam:ListAttachedRolePolicies, iam:PutRolePolicy, iam:AttachRolePolicy]
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aerowindow-*'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aerowindow-*'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: [lambda.amazonaws.com, scheduler.amazonaws.com]
+              - Effect: Allow
+                Action: [iam:CreatePolicy, iam:GetPolicy, iam:GetPolicyVersion, iam:ListPolicyVersions, iam:ListEntitiesForPolicy, iam:TagPolicy]
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/aerowindow-ReadPolicy-*'
+              - Effect: Allow
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis'
+                  - !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*'
+                  - !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*'
+              - Effect: Allow
+                Action: [scheduler:GetSchedule, scheduler:CreateSchedule]
+                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/aerowindow-*'
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:PutRetentionPolicy, logs:ListTagsForResource, logs:TagResource, logs:ListTagsLogGroup, logs:TagLogGroup]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/aerowindow-*'
+              - Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: '*'
+              - Effect: Allow
+                Action: [cloudwatch:PutMetricAlarm, cloudwatch:DescribeAlarms, cloudwatch:TagResource, cloudwatch:ListTagsForResource]
+                Resource: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:aerowindow-*'
+Outputs:
+  ArtifactBucket:
+    Value: !Ref Artifacts
+  RoleArn:
+    Value: !GetAtt DeploymentRole.Arn

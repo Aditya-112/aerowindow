@@ -11,7 +11,11 @@ export function planWindows(dashboard: Dashboard, input: PlannerInput): Plan {
   const v = plannerSchema.parse(input),
     windows: WindowResult[] = [],
     excluded: Plan["excluded"] = [];
-  const ceiling = v.activity === "Walking" ? 90 : 60;
+  const now = Date.parse(dashboard.now);
+  const ceiling =
+    v.activity === "Walking" && (!v.intensity || v.intensity === "light")
+      ? 90
+      : 60;
   for (const g of dashboard.results.filter((g) =>
     v.groundIds.includes(g.groundId),
   )) {
@@ -32,21 +36,25 @@ export function planWindows(dashboard: Dashboard, input: PlannerInput): Plan {
     const series = uniqueForecasts
       .filter(
         (f) =>
-          Date.parse(dashboard.now) - Date.parse(f.fetchedAt) <= 6 * 3600000 &&
+          Date.parse(f.fetchedAt) <= now &&
+          now - Date.parse(f.fetchedAt) <= 6 * 3600000 &&
           istDate(f.forecastTime) === v.date &&
           istHour(f.forecastTime) >= v.earliest &&
           istHour(f.forecastTime) < v.latest &&
           Date.parse(f.forecastTime) >= Date.parse(dashboard.now),
       )
       .sort((a, b) => a.forecastTime.localeCompare(b.forecastTime));
-    const baseline = series.slice(0, v.duration);
+    const hours = Math.ceil(v.duration),
+      unused = hours - v.duration;
+    const baseline = series.slice(0, hours);
     const baselineExposure =
-      baseline.length === v.duration &&
+      baseline.length === hours &&
       istHour(baseline[0].forecastTime) === v.earliest &&
       Date.parse(baseline.at(-1)!.forecastTime) -
         Date.parse(baseline[0].forecastTime) ===
-        (v.duration - 1) * 3600000
-        ? baseline.reduce((s, f) => s + f.pm25, 0)
+        (hours - 1) * 3600000
+        ? baseline.reduce((s, f) => s + f.pm25, 0) -
+          unused * baseline[hours - 1].pm25
         : null;
     let sum = 0;
     const maxQueue: number[] = [];
@@ -54,22 +62,34 @@ export function planWindows(dashboard: Dashboard, input: PlannerInput): Plan {
     let found = false;
     for (let i = 0; i < series.length; i++) {
       sum += series[i].pm25;
-      if (i >= v.duration) sum -= series[i - v.duration].pm25;
+      if (i >= hours) sum -= series[i - hours].pm25;
       while (
         maxQueue.length > head &&
         series[maxQueue[maxQueue.length - 1]].pm25 <= series[i].pm25
       )
         maxQueue.pop();
       maxQueue.push(i);
-      while (maxQueue.length > head && maxQueue[head] <= i - v.duration) head++;
-      if (i < v.duration - 1) continue;
-      const first = series[i - v.duration + 1];
+      while (maxQueue.length > head && maxQueue[head] <= i - hours) head++;
+      if (i < hours - 1) continue;
+      const first = series[i - hours + 1];
       if (
         Date.parse(series[i].forecastTime) - Date.parse(first.forecastTime) !==
-        (v.duration - 1) * 3600000
+        (hours - 1) * 3600000
       )
         continue;
-      const mean = sum / v.duration,
+      if (
+        series
+          .slice(i - hours + 1, i + 1)
+          .some(
+            (f) =>
+              f.temperature > (v.maxTemperature ?? Infinity) ||
+              f.windSpeed > (v.maxWind ?? Infinity) ||
+              f.precipitation > (v.maxRain ?? Infinity) ||
+              f.humidity > (v.maxHumidity ?? Infinity),
+          )
+      )
+        continue;
+      const mean = (sum - unused * series[i].pm25) / v.duration,
         peak = series[maxQueue[head]].pm25,
         horizon = Math.max(
           0,
@@ -108,7 +128,7 @@ export function planWindows(dashboard: Dashboard, input: PlannerInput): Plan {
         reasons: [
           "Continuous hourly model coverage",
           "Local evidence passes the quality gate",
-          `Peak PM2.5 below the ${ceiling} µg/m³ planning ceiling`,
+          `Peak PM2.5 at or below the ${ceiling} µg/m³ planning ceiling`,
         ],
       });
       found = true;
@@ -117,7 +137,7 @@ export function planWindows(dashboard: Dashboard, input: PlannerInput): Plan {
       excluded.push({
         ground: g.name,
         reason:
-          "No continuous future window passes evidence and pollution checks",
+          "No continuous future window passes evidence, weather and pollution checks",
       });
   }
   for (const id of v.groundIds)

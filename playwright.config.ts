@@ -2,8 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  workers: process.platform === "win32" ? 1 : 2,
+  expect: { timeout: 10000 },
   use: {
-    baseURL: "http://localhost:5174",
+    baseURL: "http://127.0.0.1:5174",
     trace: "retain-on-failure",
     launchOptions: { channel: "chrome" },
   },
@@ -26,10 +28,12 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run dev",
-    url: "http://localhost:5174",
+    url: "http://127.0.0.1:5174",
     reuseExistingServer: false,
     env: {
       DATA_MODE: "demo",
+      PLAN_TEST_MODE: "1",
+      BEDROCK_MODEL_ID: "",
       REPOSITORY: "local",
       WEB_PORT: "5174",
       PORT: "3002",

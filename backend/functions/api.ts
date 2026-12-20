@@ -1,3 +1,6 @@
+import { sessionReply } from "../engines/session";
+import { preferences } from "../repositories/alerts";
+import { listPlans, savePlan, reviewPlans } from "../repositories/plans";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { z } from "zod";
 import { dashboard, ingest } from "../service";
@@ -5,7 +8,23 @@ import { plannerSchema } from "../../packages/shared/index";
 import { planWindows } from "../engines/planner";
 import { simulate } from "../engines/simulator";
 import { assistant } from "./assistant";
-export async function route(method: string, path: string, body: unknown) {
+export async function route(
+  method: string,
+  path: string,
+  body: unknown,
+  owner?: string,
+) {
+  if (path === "/api/alerts" && owner) {
+    if (method === "GET") return preferences(owner);
+    if (method === "POST" && body !== undefined)
+      return preferences(owner, body);
+  }
+  if (path === "/api/plans") {
+    if (!owner)
+      throw Object.assign(new Error("Sign in required"), { statusCode: 401 });
+    if (method === "GET") return listPlans(owner);
+    if (method === "POST") return savePlan(owner, body, await dashboard());
+  }
   if (method === "GET" && path === "/api/health")
     return {
       status: "ok",
@@ -19,18 +38,38 @@ export async function route(method: string, path: string, body: unknown) {
   }
   if (method === "POST" && path === "/api/simulate")
     return simulate(await dashboard(), body);
-  if (method === "POST" && path === "/api/assistant")
-    return assistant(
-      z.object({ message: z.string().min(1).max(2000) }).parse(body).message,
-    );
+  if (method === "POST" && path === "/api/assistant") {
+    const { message } = z
+      .object({ message: z.string().trim().min(1).max(2000) })
+      .parse(body);
+    if (!process.env.BEDROCK_MODEL_ID)
+      return assistant(message, undefined, owner);
+    try {
+      return await assistant(message, undefined, owner);
+    } catch {
+      return sessionReply(message, await dashboard());
+    }
+  }
   throw Object.assign(new Error("Endpoint not found"), { statusCode: 404 });
 }
-export async function handler(event: APIGatewayProxyEventV2) {
+export async function handler(
+  event: APIGatewayProxyEventV2,
+  localOwner?: unknown,
+) {
   try {
+    if ((event.body?.length ?? 0) > 16384)
+      throw Object.assign(new Error("Request too large"), { statusCode: 413 });
     const result = await route(
       event.requestContext.http.method,
       event.rawPath,
       event.body ? JSON.parse(event.body) : undefined,
+      localOwner === "local"
+        ? "local"
+        : (
+            event.requestContext as {
+              authorizer?: { jwt?: { claims?: { sub?: string } } };
+            }
+          ).authorizer?.jwt?.claims?.sub,
     );
     return {
       statusCode: 200,
@@ -45,13 +84,19 @@ export async function handler(event: APIGatewayProxyEventV2) {
           : ((error as { statusCode?: number }).statusCode ?? 503),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        error: error instanceof Error ? error.message : "Request failed",
+        error:
+          error instanceof z.ZodError || error instanceof SyntaxError
+            ? "Invalid request"
+            : error instanceof Error && "statusCode" in error
+              ? error.message
+              : "Service unavailable. Please retry or use the activity planner.",
       }),
     };
   }
 }
 export async function ingestionHandler() {
   const data = await ingest();
+  if (process.env.PLANS_TABLE) await reviewPlans(await dashboard());
   console.info(
     JSON.stringify({
       event: "ingestion",

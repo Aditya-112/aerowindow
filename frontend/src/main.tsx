@@ -47,6 +47,7 @@ const client = new QueryClient({
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30000 },
   },
 });
+const snapshot = import.meta.env.VITE_PUBLIC_SNAPSHOT === "1";
 const navigation = [
   { name: "Overview", label: "Overview", icon: Compass },
   { name: "Air quality map", label: "Explore", icon: Map },
@@ -67,6 +68,7 @@ function App() {
   const query = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => request<Dashboard>("dashboard"),
+    refetchInterval: snapshot ? 60000 : false,
   });
   const d = query.data,
     g = d?.results.find((g) => g.groundId === selected) ?? d?.results[0];
@@ -182,7 +184,11 @@ function App() {
           <div className="topbar-actions">
             <span className={`data-mode ${d?.mode === "live" ? "live" : ""}`}>
               <i />
-              {d?.mode === "live" ? "LIVE DATA" : "DEMO WORKSPACE"}
+              {snapshot
+                ? "SNAPSHOT"
+                : d?.mode === "live"
+                  ? "LIVE DATA"
+                  : "DEMO WORKSPACE"}
             </span>
             <button
               className="command-button"
@@ -204,6 +210,33 @@ function App() {
             </button>
           </div>
         </header>
+        {snapshot && d && (
+          <div
+            role="status"
+            style={{
+              padding: "10px 5%",
+              background: "#fff6d8",
+              color: "#503e13",
+              fontSize: "14px",
+              lineHeight: 1.5,
+            }}
+          >
+            <strong>
+              Public preview ·{" "}
+              {new Date(d.updatedAt).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}{" "}
+              IST
+            </strong>{" "}
+            · OpenAQ and Open-Meteo snapshot. No automatic updates or account
+            features. Venue locations are illustrative.{" "}
+            {Date.now() - Date.parse(d.updatedAt) > 3600000 && (
+              <strong>Data is stale.</strong>
+            )}
+          </div>
+        )}
         <main
           id="main"
           className={`page-content ${page === "Overview" || page === "Air quality map" ? "map-page-content" : ""}`}
