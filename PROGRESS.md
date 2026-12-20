@@ -1,5 +1,10 @@
 # Project status
 
+## User-owned Free Plan release
+
+- Updated the local AWS CLI to 2.44.5 and started browser sign-in for the `aerowindow` profile. The release targets the user's new account. Confirm the Free Plan and deployment region after sign-in.
+- The identity template selects Cognito Lite with classic hosted sign-in. The backend template supports disabling paid continuous backups for the stations table. The preflight reads the configured AWS region. See [deployment status](DEPLOYMENT_STATUS.md) for inventory and approval gates.
+
 ## macOS Mumbai release preparation
 
 - Started `deployment-fix` from `237ddaebbcd7d29f205c993a5bd59b625f670fd5`. The existing pilot script now selects macOS or Windows tools. The connected hosting build checks the API and Cognito values and uses Node 24 on Amplify.

@@ -133,4 +133,4 @@ flowchart TD
   Review --> Suggest[Suggest changes only]
 ```
 
-For the Mumbai release, follow [the current runbook](MUMBAI_RELEASE.md) and [deployment status](DEPLOYMENT_STATUS.md). Run `npm run dev:live` for a loopback live provider test or `npm run dev:demo` for simulated evidence.
+Follow [deployment status](DEPLOYMENT_STATUS.md) for the user-owned AWS Free Plan release. [The Mumbai pilot runbook](MUMBAI_RELEASE.md) records the earlier release in a different account. Run `npm run dev:live` for a loopback live provider test or `npm run dev:demo` for simulated evidence.

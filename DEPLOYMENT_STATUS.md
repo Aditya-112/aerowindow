@@ -2,56 +2,43 @@
 
 ## Release and target
 
-| Item                               | Status                                                                                                                                                                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Upstream baseline                  | `237ddaebbcd7d29f205c993a5bd59b625f670fd5` from `origin/main`                                                                                                                                                                           |
-| Candidate                          | Local `deployment-fix` branch                                                                                                                                                                                                           |
-| Production commit and API URL      | Pending AWS access and approval                                                                                                                                                                                                         |
-| Proposed AWS target                | Account ending `3939`, Asia Pacific (Mumbai), `ap-south-1`, stack `aerowindow`                                                                                                                                                          |
-| Public hosting                     | [AeroWindow preview](https://main.dae75nezlvix.amplifyapp.com/) on existing Amplify app `dae75nezlvix`, branch `main`                                                                                                                   |
-| Snapshot                           | OpenAQ and Open-Meteo capture retrieved 20 Dec 2026 at 13:57 UTC. Contains 7 stations, 420 observations and 288 forecast rows. The preview uses the capture for in-browser planning. It has no automatic ingestion or account features. |
-| Planned production authentication  | Reuse the public Cognito app client with code flow and PKCE. The HTTP API checks JWTs. Only `GET /api/health` is public.                                                                                                                |
-| Planned data and optional services | Live OpenAQ through encrypted SSM and Open-Meteo through scheduled ingestion. The Mumbai pilot leaves Bedrock and SNS off and uses deterministic planning. Live AWS ingestion and Bedrock invocation are unverified.                    |
+| Item                       | Status                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upstream baseline          | `237ddaebbcd7d29f205c993a5bd59b625f670fd5` from `origin/main`                                                                                                                            |
+| Candidate                  | Local `deployment-fix` branch                                                                                                                                                            |
+| AWS target                 | New user-owned AWS Free Plan account. Account verification and the deployment region depend on the signed-in profile.                                                                    |
+| Stack                      | Proposed `aerowindow` backend and `aerowindow-identity` if a suitable Cognito pool is absent                                                                                             |
+| Production commit and URLs | Pending                                                                                                                                                                                  |
+| Verified public preview    | [AeroWindow snapshot](https://main.dae75nezlvix.amplifyapp.com/) in the former pilot account. Captured 20 Dec 2026 at 13:57 UTC with 7 stations, 420 observations and 288 forecast rows. |
+| Production authentication  | Cognito public app client with authorization code and PKCE. API Gateway checks JWTs. Only `GET /api/health` is public.                                                                   |
+| Planned production data    | OpenAQ via SSM SecureString and Open-Meteo via scheduled ingestion. The deterministic planner works with Bedrock and SNS disabled.                                                       |
 
-Verified hosted assets include the preview and its snapshot. Account inventory, production API, Cognito callback completion, DynamoDB persistence, scheduled ingestion and user isolation remain pending. The only release currently suitable for sharing is the snapshot preview.
+## Account and region verification
 
-## Deployment blockers and fixes
+Use the new account for provisioning. The previous Mumbai release documentation and `scripts/pilot.ps1` describe the old account ending in `3939`. Their pool, role, bucket, parameter and Amplify resource identifiers belong to that deployment. The previous CloudFormation role-assumption failure is historical. [Previous Mumbai release](MUMBAI_RELEASE.md)
 
-| Evidence                                                                                                                                                                                                                               | Cause and affected configuration                                                                                                                                                               | Action and verification                                                                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AWS CLI returned `The config profile (aerowindow) could not be found`. The default chain returned `Unable to locate credentials`.                                                                                                      | This Mac has no AWS profile or temporary AWS credentials.                                                                                                                                      | Installed AWS CLI v2 and reproduced the failure at STS in the pilot Check stage. Configure the assigned Identity Center role using the steps below.                                                                                                               |
-| The previous release reports that CloudFormation could not assume `AeroWindowPilotCloudFormation` after accepting artifacts in S3. IAM inventory reportedly omitted the role. The operator was denied a prerequisite stack change set. | The previous operator could upload to the artifact bucket and lacked a working CloudFormation execution role. The precise error text and current CloudFormation events require account access. | Verify the intended account, stack events and role trust. If the role is absent, have an administrator review and apply the role-only template in [MUMBAI_RELEASE.md](MUMBAI_RELEASE.md). The template passed local lint.                                         |
-| The pilot invoked `npm.cmd` and detected only the Windows location of a local SAM venv.                                                                                                                                                | The release entry point assumed Windows, including on the requested Apple Silicon host.                                                                                                        | Select npm for the host and discover both venv layouts. Check parses and reaches STS on PowerShell 7.6.6.                                                                                                                                                         |
-| The hosting build used the build image's default Node and accepted empty API and Cognito configuration.                                                                                                                                | The initial local build and the connected frontend used the same unchecked configuration.                                                                                                      | Amplify selects Node 24 and caches npm downloads while installing from the lockfile. The AWS build rejects absent or malformed HTTPS settings and snapshot mode. A valid test fixture built successfully. Manual Amplify publishing uses the same AWS build mode. |
-| A new schedule could start ingestion before CloudFormation created the ingestion log group.                                                                                                                                            | The schedule had no dependency on its CloudWatch log group. Lambda can create its own group on first invocation.                                                                               | The schedule now waits for the managed log group. SAM lint and build pass. Stack creation remains unverified.                                                                                                                                                     |
-| `npm audit` reported four advisories across Zod and the Vitest toolchain.                                                                                                                                                              | Installed versions were below patched releases.                                                                                                                                                | Updated Zod and Vitest, retained the original app checks, and regenerated the lockfile.                                                                                                                                                                           |
-
-## Account checks and approval
-
-1. In your AWS access portal, open **AWS accounts**, select the account ending `3939`, and open **Access keys** for the `AeroWindowDeveloper` assignment. Copy the IAM Identity Center start URL and home region from the recommended credentials section. The home region can differ from Mumbai. [AWS Identity Center CLI credentials](https://docs.aws.amazon.com/singlesignon/latest/userguide/howtogetcredentials.html)
-2. Run `aws configure sso --profile aerowindow`. Enter the portal URL and Identity Center home region, accept `sso:account:access`, and complete authorization in the browser. Select the account ending `3939` and the assigned `AeroWindowDeveloper` role. Set the CLI default service region to `ap-south-1`. For an existing profile renew with `aws sso login --profile aerowindow`. Keep credentials in the CLI session. [AWS CLI SSO setup](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)
-3. Run these read-only checks. Record the earliest resource failure from stack events and compare its timestamp with the latest attempt. If creation failed before CloudFormation created stack events, inspect the failed change set's status reason and the SAM error. An absent service role requires the administrator procedure in the release runbook. An existing role needs the correct CloudFormation trust and scoped policy. [CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)
+AWS CLI 2.44.5 is installed from the signed macOS package. Run from the checkout with the project CLI first on `PATH`. The AWS CLI opens the browser for account selection, sign-in and authorization. Follow the local CLI login prompts in the browser. Login may use an enabled regional sign-in endpoint. Confirm the deployment region separately. [AWS CLI browser login](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html)
 
 ```sh
-aws configure list --profile aerowindow
-aws sts get-caller-identity --profile aerowindow --region ap-south-1 --query Account
+export PATH="$PWD/.tools/aws/bin:$PATH"
+aws login --profile aerowindow
+aws sts get-caller-identity --profile aerowindow
+aws freetier get-account-plan-state --profile aerowindow --region us-east-1 \
+  --query '{Plan:accountPlanType,Status:accountPlanStatus}'
+aws account get-region-opt-status --profile aerowindow --region us-east-1 \
+  --region-name ap-south-1 --query RegionOptStatus
 aws cloudformation list-stacks --profile aerowindow --region ap-south-1 \
   --query "StackSummaries[?StackStatus!='DELETE_COMPLETE'].[StackName,StackStatus]"
-aws cloudformation describe-stack-events --stack-name aerowindow \
-  --profile aerowindow --region ap-south-1 \
-  --query 'StackEvents[].[Timestamp,LogicalResourceId,ResourceStatus,ResourceStatusReason]'
-aws iam list-roles --profile aerowindow \
-  --query "Roles[?RoleName=='AeroWindowPilotCloudFormation'].Arn"
 ```
 
-4. Confirm the full account ID and region, current stack states and role/bucket outputs before cloud writes. Verify the exact Cognito callback and logout URL, the SecureString's key configuration, the existing Amplify branch and the caller's scoped CloudFormation, S3, `iam:PassRole`, ingestion and Amplify rights. Prior notes describe a first-create role. Confirm its update or cleanup privileges separately if an application stack already exists. Review any missing write in the correct Identity Center permission set and reprovision it for the target account. [Mumbai pilot permissions and recovery](MUMBAI_RELEASE.md)
+Mumbai is enabled by default in standard commercial AWS accounts. AWS project accounts from the new sign-up flow use an assigned deployment region and may deny regional resource operations in Mumbai even when STS succeeds. Verify a regional service such as CloudFormation in the candidate region. If the account is region-restricted, find its region under **AWS Settings → Regions**. Use that region in the CLI profile, Cognito pool, backend stacks, artifact storage and Amplify configuration. [Default AWS Regions](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html), [AWS project regions](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html)
 
-### Proposed change and costs
+### Deployment approval and Free Plan
 
-- Reuse the existing Mumbai artifact bucket, OpenAQ SecureString, Cognito pool and app client, and manual Amplify app. Review any required role-only stack with the AWS administrator. Check for an existing `aerowindow` stack or standalone resources before creating anything.
-- Review the exact SAM change set for the HTTP API, four Node.js 24 ARM64 Lambdas, six on-demand DynamoDB tables, IAM roles and policies, an EventBridge schedule, four 14-day Lambda log groups and an ingestion alarm. Reject unexpected replacements or deletions. After a successful first ingestion, publish the connected build to the existing Amplify branch.
-- Around 1,440 scheduled ingestions per 30 days at the default interval make DynamoDB writes the main usage item to review. The repository models about 2.13 million item writes per month before item-size adjustments. Also account for reads, storage and recovery, Lambda, API Gateway, CloudWatch, Scheduler, Cognito, S3 and Amplify hosting traffic. The existing API limit is 5 requests per second with burst 10. Review a proposed USD 10 budget with alerts. Alerts do not cap spending. [Usage assumptions](AWS_COST_ESTIMATE.md), [AWS Pricing Calculator](https://calculator.aws/)
-- Confirm AWS access and get explicit cloud-change approval before uploading artifacts, preparing the change set or modifying hosting. The existing manual Amplify app can receive the built ZIP without GitHub authorization. If account inventory reveals a connected app, review that app and its repository settings before changing it.
+- Inventory CloudFormation, Cognito, Amplify, Lambda, API Gateway, DynamoDB, IAM, Scheduler, S3 and the OpenAQ parameter in the verified account. Validate the templates there and review deployment permissions for the signed-in principal. A read-only check or policy simulation cannot confirm successful writes.
+- Reuse compatible resources in the new account. Where needed, the proposed release uses an S3 artifact bucket, a Cognito Lite user pool and classic hosted sign-in, and a manual Amplify app. The backend stack includes an HTTP API, four ARM64 Node 24 Lambdas, six on-demand DynamoDB tables, IAM runtime roles and policies, a 30-minute EventBridge schedule, four 14-day Lambda log groups and an ingestion alarm.
+- Keep Bedrock, SNS sending, reserved concurrency and paid DynamoDB continuous backups disabled for the Free Plan release. Pass `EnableStationPitr=false` when preparing its backend change set. The existing API throttle is 5 requests per second with burst 10. A 30-minute schedule runs about 1,440 times per month. The existing planning estimate is about 2.13 million monthly DynamoDB item writes before accounting for item size. Verify the Free Plan status and available credit, and review costs before cloud changes. [Usage assumptions](AWS_COST_ESTIMATE.md), [AWS Free Plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [DynamoDB backup pricing](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Backup-and-Restore.html)
+- Require explicit approval before creating chargeable resources or preparing changes that upload artifacts. Keep the AWS account on its Free Plan.
 
 ## Release candidate verification
 
@@ -63,7 +50,7 @@ aws iam list-roles --profile aerowindow \
 
 ## Build, deploy and verify
 
-Run from the repository root with Node 24, AWS CLI v2, SAM CLI and PowerShell 7. On this Mac use `.tools/powershell/pwsh` in place of `pwsh`. Set the existing public `VITE_AUTH_CLIENT_ID` in the shell or ignored `.env`. Store the provider key only in the existing SSM SecureString. Use the approved service role and bucket outputs or the matching defaults checked by the release script.
+Run from the repository root with Node 24, AWS CLI v2 and SAM CLI.
 
 ```sh
 npm ci
@@ -73,16 +60,13 @@ npm test
 npm run test:e2e
 npm run build
 make validate-infrastructure
-pwsh -NoProfile -File scripts/pilot.ps1 -Stage Check
 ```
 
-After account inspection and approval, run the first-create release stages individually. Inspect CloudFormation events before retrying any failed rollout. A failed first creation may leave billable resources because the pilot preserves failed resources for inspection.
+After account inspection and approval, create or reuse the Amplify app and production branch to establish the HTTPS origin. Use `infrastructure/identity.yaml` to create a pool and client only if needed. Supply the exact hosting origin and a unique Cognito domain prefix. Put the OpenAQ key in the verified account's standard SSM SecureString `/aerowindow/openaq-api-key`. Use the identity stack outputs for the application's JWT issuer, audience and hosted login origin.
 
-```sh
-pwsh -NoProfile -File scripts/pilot.ps1 -Stage Deploy
-pwsh -NoProfile -File scripts/pilot.ps1 -Stage Publish
-pwsh -NoProfile -File scripts/pilot.ps1 -Stage Verify
-```
+Build and package the backend in the verified region using `infrastructure/template.yaml` and the approved private artifact bucket. Review the SAM change set with `CAPABILITY_IAM`, the exact frontend origin, the Cognito configuration and the OpenAQ parameter path. Use `EnableAlerts=false ReserveConcurrency=false EnableStationPitr=false` and leave the optional Bedrock parameters at their blank defaults. Use an approved execution role if required by the deployment identity. Inspect actual CloudFormation status and events before a retry.
+
+After the stack completes, invoke the ingestion function using its stack output and verify the observation count and logs. Run `node scripts/smoke.mjs --public` with `VITE_API_URL` and `ALLOWED_ORIGIN` from the verified release. Build with `npm run build -- --mode aws` and upload a ZIP of the contents of `dist/` to the new account's Amplify branch after the API checks pass.
 
 The connected frontend must use `VITE_API_URL` from the stack's `ApiUrl` output with no trailing slash, plus `VITE_AUTH_AUTHORITY`, `VITE_AUTH_CLIENT_ID` and `VITE_COGNITO_LOGIN_ORIGIN`. Set CORS to the exact Amplify origin and Cognito callback and logout to that origin followed by `/`. The app navigates within one document and the OAuth callback is at `/`. Review existing Amplify rewrites before adding a rule.
 

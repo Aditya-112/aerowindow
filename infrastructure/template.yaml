@@ -36,11 +36,16 @@ Parameters:
   IngestionRate:
     Type: String
     Default: rate(30 minutes)
+  EnableStationPitr:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
 Conditions:
   HasReservation: !Equals [!Ref ReserveConcurrency, "true"]
   HasPilotBoundary: !Not [!Equals [!Ref PilotBoundaryArn, '']]
   AlertsEnabled: !Equals [!Ref EnableAlerts, "true"]
   HasBedrock: !Not [!Equals [!Ref BedrockModelArn, ""]]
+  StationPitrEnabled: !Equals [!Ref EnableStationPitr, "true"]
 Globals:
   Function:
     PermissionsBoundary: !If [HasPilotBoundary, !Ref PilotBoundaryArn, !Ref 'AWS::NoValue']
@@ -103,7 +108,8 @@ Resources:
       AttributeDefinitions: [{ AttributeName: stationId, AttributeType: S }]
       KeySchema: [{ AttributeName: stationId, KeyType: HASH }]
       SSESpecification: { SSEEnabled: true }
-      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [StationPitrEnabled, true, false]
   Observations:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain

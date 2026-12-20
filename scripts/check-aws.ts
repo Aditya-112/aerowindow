@@ -2,7 +2,9 @@ import "dotenv/config";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 if (!process.env.AWS_PROFILE?.trim()) delete process.env.AWS_PROFILE;
-const binary = existsSync(".tools/bin/aws") ? ".tools/bin/aws" : "aws";
+const binary =
+  [".tools/aws/bin/aws", ".tools/bin/aws"].find((path) => existsSync(path)) ??
+  "aws";
 const result = spawnSync(
   binary,
   [

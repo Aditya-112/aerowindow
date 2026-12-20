@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-const region = "ap-south-1";
+const region = process.env.AWS_REGION || "ap-south-1";
 const profile = process.env.AWS_PROFILE || "aerowindow";
 const aws = (...args) =>
   JSON.parse(
@@ -56,20 +56,21 @@ const checks = {
       !origin.startsWith("https://")
     )
       throw Error("Invalid origin");
+    const issuer = process.env.VITE_AUTH_AUTHORITY;
+    const poolPrefix = `https://cognito-idp.${region}.amazonaws.com/${region}_`;
     if (
-      !/^https:\/\/cognito-idp\.ap-south-1\.amazonaws\.com\/ap-south-1_\w+$/.test(
-        process.env.VITE_AUTH_AUTHORITY || "",
-      ) ||
+      !issuer?.startsWith(poolPrefix) ||
+      !/^\w+$/.test(issuer.slice(poolPrefix.length)) ||
       !process.env.VITE_AUTH_CLIENT_ID
-    )
+    ) {
       throw Error("Cognito outputs required");
-    const pool = process.env.VITE_AUTH_AUTHORITY.split("/").pop();
-    const metadata = await fetch(
-      process.env.VITE_AUTH_AUTHORITY + "/.well-known/openid-configuration",
-      { signal: AbortSignal.timeout(10000) },
-    ).then((r) => r.json());
+    }
+    const pool = issuer.split("/").pop();
+    const metadata = await fetch(issuer + "/.well-known/openid-configuration", {
+      signal: AbortSignal.timeout(10000),
+    }).then((r) => r.json());
     if (
-      metadata.issuer !== process.env.VITE_AUTH_AUTHORITY ||
+      metadata.issuer !== issuer ||
       new URL(metadata.authorization_endpoint).origin !==
         process.env.VITE_COGNITO_LOGIN_ORIGIN
     )

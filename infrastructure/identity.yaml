@@ -17,11 +17,13 @@ Resources:
       AutoVerifiedAttributes: [email]
       AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
       DeletionProtection: ACTIVE
+      UserPoolTier: LITE
   Login:
     Type: AWS::Cognito::UserPoolDomain
     Properties:
       UserPoolId: !Ref Pool
       Domain: !Ref DomainPrefix
+      ManagedLoginVersion: 1
   Client:
     Type: AWS::Cognito::UserPoolClient
     Properties:
