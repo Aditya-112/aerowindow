@@ -2,14 +2,15 @@
 
 ## User-owned Free Plan release
 
-- Updated the local AWS CLI to 2.44.5 and started browser sign-in for the `aerowindow` profile. The release targets the user's new account. Confirm the Free Plan and deployment region after sign-in.
-- The identity template selects Cognito Lite with classic hosted sign-in. The backend template supports disabling paid continuous backups for the stations table. The preflight reads the configured AWS region. See [deployment status](DEPLOYMENT_STATUS.md) for inventory and approval gates.
+- Deployed AeroWindow to the verified new project in Mumbai. The backend, Cognito Lite and Amplify are live. The Free Plan remains active. Ingestion runs hourly with Bedrock, SNS and Stations continuous backups disabled.
+- Verified live sign-in, sign-out and dashboard data in desktop and mobile Chrome. Verified protected plans, evidence comparison, simulation and the recommendation API.
+- Published a separate no-login judge demo that replays a public environmental snapshot and added access from the main sign-in page. See [deployment status](DEPLOYMENT_STATUS.md) for links, verification and redeployment details.
 
 ## macOS Mumbai release preparation
 
 - Started `deployment-fix` from `237ddaebbcd7d29f205c993a5bd59b625f670fd5`. The existing pilot script now selects macOS or Windows tools. The connected hosting build checks the API and Cognito values and uses Node 24 on Amplify.
 - Verified the live-data snapshot preview in fresh desktop and mobile Chrome contexts. Local demo, Lambda packaging and SAM validation work on Apple Silicon.
-- The Mumbai release awaits an IAM Identity Center session, live inventory and explicit approval. See [deployment status](DEPLOYMENT_STATUS.md) for the account checks, test evidence and remaining production verification.
+- These checks prepared the code for the later user-owned AWS deployment documented above.
 
 ## Implemented
 
