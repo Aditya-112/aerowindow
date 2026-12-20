@@ -319,6 +319,7 @@ Resources:
                 Resource: !GetAtt IngestionFunction.Arn
   IngestionSchedule:
     Type: AWS::Scheduler::Schedule
+    DependsOn: IngestionLogs
     Properties:
       ScheduleExpression: !Ref IngestionRate
       FlexibleTimeWindow: { Mode: "OFF" }

@@ -1,5 +1,11 @@
 # Project status
 
+## macOS Mumbai release preparation
+
+- Started `deployment-fix` from `237ddaebbcd7d29f205c993a5bd59b625f670fd5`. The existing pilot script now selects macOS or Windows tools. The connected hosting build checks the API and Cognito values and uses Node 24 on Amplify.
+- Verified the live-data snapshot preview in fresh desktop and mobile Chrome contexts. Local demo, Lambda packaging and SAM validation work on Apple Silicon.
+- The Mumbai release awaits an IAM Identity Center session, live inventory and explicit approval. See [deployment status](DEPLOYMENT_STATUS.md) for the account checks, test evidence and remaining production verification.
+
 ## Implemented
 
 - Responsive map, ground comparison, reliability inspector and activity planner.

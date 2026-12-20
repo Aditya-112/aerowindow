@@ -1,11 +1,58 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+const envDir = fileURLToPath(new URL("../", import.meta.url));
+
+function validateAwsBuild(mode: string) {
+  const env = loadEnv(mode, envDir, "VITE_");
+  for (const key of [
+    "VITE_API_URL",
+    "VITE_AUTH_AUTHORITY",
+    "VITE_COGNITO_LOGIN_ORIGIN",
+  ]) {
+    const value = env[key];
+    const url = URL.parse(value ?? "");
+    const allowPath = key === "VITE_AUTH_AUTHORITY";
+    if (
+      !url ||
+      url.protocol !== "https:" ||
+      value !== (allowPath ? url.href.replace(/\/$/, "") : url.origin) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      /(?:^|\.)localhost\.?$|^127\.|^\[::1\]$/.test(url.hostname)
+    ) {
+      throw new Error(
+        `${key} must be a deployed HTTPS URL without a trailing slash`,
+      );
+    }
+  }
+  if (!env.VITE_AUTH_CLIENT_ID?.trim()) {
+    throw new Error("VITE_AUTH_CLIENT_ID is required for an AWS build");
+  }
+  if (env.VITE_PUBLIC_SNAPSHOT === "1") {
+    throw new Error(
+      "An AWS build requires the connected API. Disable VITE_PUBLIC_SNAPSHOT.",
+    );
+  }
+}
+
 export default defineConfig({
   root: "frontend",
-  envDir: fileURLToPath(new URL("../", import.meta.url)),
-  plugins: [react(), tailwindcss()],
+  envDir,
+  plugins: [
+    {
+      name: "aws-build-configuration",
+      apply: "build",
+      config(_, { mode }) {
+        if (mode === "aws") validateAwsBuild(mode);
+      },
+    },
+    react(),
+    tailwindcss(),
+  ],
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),
     strictPort: true,

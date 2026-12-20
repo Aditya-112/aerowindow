@@ -18,14 +18,11 @@ $env:BEDROCK_MODEL_ARN=""
 $env:OPENAQ_PARAMETER="/aerowindow/openaq-api-key"
 $env:VITE_AUTH_AUTHORITY="https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_BSq395Bw7"
 $pool="ap-south-1_BSq395Bw7"
-$env:VITE_AUTH_CLIENT_ID=node --env-file=.env -p "process.env.VITE_AUTH_CLIENT_ID || ''"
-if ($LASTEXITCODE -ne 0 -or $env:VITE_AUTH_CLIENT_ID -notmatch '^[a-z0-9]{1,128}$') {throw "Missing Cognito client ID"}
-$metadata=Invoke-RestMethod "$env:VITE_AUTH_AUTHORITY/.well-known/openid-configuration"
-if ($metadata.issuer -cne $env:VITE_AUTH_AUTHORITY) {throw "Issuer mismatch"}
-$env:VITE_COGNITO_LOGIN_ORIGIN=([uri]$metadata.authorization_endpoint).GetLeftPart([System.UriPartial]::Authority)
 $stack="aerowindow"
 $branch="main"
-$sam=if(Test-Path ".tools/Scripts/sam.exe"){".tools/Scripts/sam.exe"}else{"sam"}
+$npm=if($IsWindows){"npm.cmd"}else{"npm"}
+$localSam=@(".tools/Scripts/sam.exe",".tools/bin/sam")|Where-Object {Test-Path $_}|Select-Object -First 1
+$sam=if($localSam){(Resolve-Path $localSam).Path}else{"sam"}
 function Invoke-PilotAws {
  $result=& aws @args --profile aerowindow --region ap-south-1 --output json
  if($LASTEXITCODE -ne 0){throw "AWS failed for $($args[0]) $($args[1]). Stop and review the preceding error."}
@@ -37,7 +34,12 @@ function Invoke-PilotCheck {
  if($LASTEXITCODE -ne 0){throw "$Program failed. Release stopped."}
 }
 $identity=Invoke-PilotAws sts get-caller-identity
-if($identity.Arn -notmatch 'assumed-role/AWSReservedSSO_AeroWindowDeveloper_' -or !$identity.Account.EndsWith("3939")){throw "Unexpected SSO account or role"}
+if($identity.Arn -notmatch 'assumed-role/AWSReservedSSO_AeroWindowDeveloper_' -or $identity.Account -ne "509818463939"){throw "Unexpected SSO account or role"}
+$env:VITE_AUTH_CLIENT_ID=node --env-file-if-exists=.env -p "process.env.VITE_AUTH_CLIENT_ID || ''"
+if ($LASTEXITCODE -ne 0 -or $env:VITE_AUTH_CLIENT_ID -notmatch '^[a-z0-9]{1,128}$') {throw "Set VITE_AUTH_CLIENT_ID to the existing public Cognito app client ID."}
+$metadata=Invoke-RestMethod "$env:VITE_AUTH_AUTHORITY/.well-known/openid-configuration"
+if ($metadata.issuer -cne $env:VITE_AUTH_AUTHORITY) {throw "Issuer mismatch"}
+$env:VITE_COGNITO_LOGIN_ORIGIN=([uri]$metadata.authorization_endpoint).GetLeftPart([System.UriPartial]::Authority)
 $client=(Invoke-PilotAws cognito-idp describe-user-pool-client --user-pool-id $pool --client-id $env:VITE_AUTH_CLIENT_ID).UserPoolClient
 if($client.ClientSecret -or $client.ClientName -cne "AeroWindow" -or !$client.AllowedOAuthFlowsUserPoolClient -or ($client.AllowedOAuthFlows -join ',') -ne "code" -or "openid" -notin $client.AllowedOAuthScopes -or "email" -notin $client.AllowedOAuthScopes -or "COGNITO" -notin $client.SupportedIdentityProviders){throw "Incompatible Cognito client. No changes made."}
 $inventory=Invoke-PilotAws cloudformation list-stacks
@@ -48,7 +50,7 @@ if($apps.Count -gt 1 -or ($apps.Count -and $apps[0].repository)){throw "Review h
 $app=$apps|Select-Object -First 1
 if($Stage -eq "Bootstrap"){
  Invoke-PilotCheck $sam @("validate","--lint","-t","infrastructure/template.yaml","--region","ap-south-1")
- Invoke-PilotCheck "npm.cmd" @("run","check:live")
+ Invoke-PilotCheck $npm @("run","check:live")
  Invoke-PilotCheck "node" @("scripts/secure-parameter.mjs")
  if(!$app){$app=(Invoke-PilotAws amplify create-app --name AeroWindow --tags Project=AeroWindow --platform WEB --no-enable-branch-auto-build).app}
  if(!$app.appId){throw "Amplify did not return an app ID"}
@@ -98,15 +100,15 @@ if($Stage -in @("Check","Deploy")){
 if($Stage -in @("Check","Bootstrap","ConfigureClient")){return}
 if($Stage -eq "Deploy"){
  if($active.Count){throw "Existing stack found. This pilot only creates a new stack. Inspect the stack before any update."}
- Invoke-PilotCheck "npm.cmd" @("run","lint")
- Invoke-PilotCheck "npm.cmd" @("test")
- Invoke-PilotCheck "npm.cmd" @("run","build")
- Invoke-PilotCheck "npm.cmd" @("run","build:lambda")
+ Invoke-PilotCheck $npm @("run","lint")
+ Invoke-PilotCheck $npm @("test")
+ Invoke-PilotCheck $npm @("run","build")
+ Invoke-PilotCheck $npm @("run","build:lambda")
  Invoke-PilotCheck $sam @("build","-t","infrastructure/template.yaml","--region","ap-south-1")
  $params=@("deploy","-t",".aws-sam/build/template.yaml","--region","ap-south-1","--stack-name",$stack,"--profile","aerowindow","--capabilities","CAPABILITY_IAM","--confirm-changeset","--disable-rollback")
  if($ArtifactBucket){$params+=@("--s3-bucket",$ArtifactBucket)}else{$params+="--resolve-s3"}
  if($ServiceRoleArn){$params+=@("--role-arn",$ServiceRoleArn)}
- $params+=@("--parameter-overrides","AllowedOrigin=$env:ALLOWED_ORIGIN","JwtIssuer=$env:VITE_AUTH_AUTHORITY","JwtAudience=$env:VITE_AUTH_CLIENT_ID","OpenAQParameter=$env:OPENAQ_PARAMETER","EnableAlerts=false")
+ $params+=@("--parameter-overrides","AllowedOrigin=$env:ALLOWED_ORIGIN","JwtIssuer=$env:VITE_AUTH_AUTHORITY","JwtAudience=$env:VITE_AUTH_CLIENT_ID","OpenAQParameter=$env:OPENAQ_PARAMETER","EnableAlerts=false","ReserveConcurrency=false")
  if($ServiceRoleArn -like "*/AeroWindowPilotCloudFormation"){$params+="PilotBoundaryArn=arn:aws:iam::$($identity.Account):policy/AeroWindowPilotRuntimeBoundary"}
  Invoke-PilotCheck $sam $params
 }
@@ -124,7 +126,7 @@ if($Stage -eq "Deploy"){
 New-Item -ItemType Directory -Force .data | Out-Null
 if($Stage -eq "Publish"){
  Invoke-PilotCheck "node" @("scripts/smoke.mjs","--public")
- Invoke-PilotCheck "npm.cmd" @("run","build")
+ Invoke-PilotCheck $npm @("run","build","--","--mode","aws")
  if(Test-Path dist/environment.json){throw "Unexpected static snapshot in production output"}
  Compress-Archive -Path dist/* -DestinationPath .data/pilot.zip -Force
  $job=Invoke-PilotAws amplify create-deployment --app-id $app.appId --branch-name $branch

@@ -56,7 +56,7 @@ npm run dev:demo
 
 For live observations, set `DATA_MODE=live` and `OPENAQ_API_KEY` in the ignored `.env` file. The optional language service needs a signed-in AWS profile, region and `BEDROCK_MODEL_ID`. Keep provider credentials on the server.
 
-See [configuration](docs/configuration.md) for setup and readiness checks, and [deployment](docs/deployment.md) for SAM and Amplify. Cloud deployment and account integration have not been verified.
+See [configuration](docs/configuration.md) for setup and readiness checks and [deployment status](DEPLOYMENT_STATUS.md) for AWS verification. The existing [public preview](https://main.dae75nezlvix.amplifyapp.com/) uses a dated OpenAQ and Open-Meteo snapshot. The authenticated backend release is pending AWS access and approval.
 
 ## Checks
 
@@ -133,4 +133,4 @@ flowchart TD
   Review --> Suggest[Suggest changes only]
 ```
 
-For the current Mumbai account use [the pilot checklist](PILOT_DEPLOYMENT.md) instead of the generic identity bootstrap. Run npm run dev:live for a loopback-only live provider test or npm run dev:demo for simulated evidence.
+For the Mumbai release, follow [the current runbook](MUMBAI_RELEASE.md) and [deployment status](DEPLOYMENT_STATUS.md). Run `npm run dev:live` for a loopback live provider test or `npm run dev:demo` for simulated evidence.
