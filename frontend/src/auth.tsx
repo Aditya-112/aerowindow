@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { OidcClient, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { Button } from "./components/ui/button";
 const authority = import.meta.env.VITE_AUTH_AUTHORITY,
   clientId = import.meta.env.VITE_AUTH_CLIENT_ID;
 const publicDemoUrl = import.meta.env.VITE_PUBLIC_DEMO_URL;
+const cognitoLoginOrigin = import.meta.env.VITE_COGNITO_LOGIN_ORIGIN;
 const manager =
   authority && clientId
     ? new UserManager({
@@ -18,6 +19,23 @@ const manager =
         userStore: new WebStorageStateStore({ store: window.sessionStorage }),
       })
     : null;
+
+async function redirectToRegistration(userManager: UserManager) {
+  const client = new OidcClient(userManager.settings);
+  const request = await client.createSigninRequest({ request_type: "si:r" });
+  const url = new URL(request.url);
+  if (
+    url.protocol !== "https:" ||
+    url.origin !== cognitoLoginOrigin ||
+    url.pathname !== "/oauth2/authorize"
+  ) {
+    throw new Error("Unexpected Cognito authorization endpoint");
+  }
+  // Use Cognito's hosted registration with the SDK-generated state and PKCE.
+  url.pathname = "/signup";
+  window.location.assign(url.href);
+}
+
 let initialization: Promise<boolean> | undefined;
 async function initialize() {
   if (!manager) return true;
@@ -73,17 +91,31 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
       <div className="signin-page">
         <div className="brand-symbol">A</div>
         <h1>AeroWindow</h1>
-        <p>Sign in to your campus workspace.</p>
+        <p>Sign in or create an account with a verified email.</p>
         {error && <p role="alert">{error}</p>}
-        <Button
-          onClick={() =>
-            manager
-              .signinRedirect()
-              .catch(() => setError("Unable to open the sign-in service."))
-          }
-        >
-          Sign in securely
-        </Button>
+        <div className="signin-actions">
+          <Button
+            onClick={() =>
+              manager
+                .signinRedirect()
+                .catch(() => setError("Unable to open the sign-in service."))
+            }
+          >
+            Sign In
+          </Button>
+          {cognitoLoginOrigin && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                redirectToRegistration(manager).catch(() =>
+                  setError("Unable to open account registration."),
+                )
+              }
+            >
+              Create Account
+            </Button>
+          )}
+        </div>
         {publicDemoUrl && (
           <p>
             <Button asChild variant="outline">
@@ -99,9 +131,8 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
         className="signout-button"
         onClick={() =>
           (async () => {
-            const domain = import.meta.env.VITE_COGNITO_LOGIN_ORIGIN;
-            if (!domain) return manager.signoutRedirect();
-            const url = new URL("/logout", domain);
+            if (!cognitoLoginOrigin) return manager.signoutRedirect();
+            const url = new URL("/logout", cognitoLoginOrigin);
             if (url.protocol !== "https:")
               throw new Error("Invalid login domain");
             url.searchParams.set("client_id", clientId);

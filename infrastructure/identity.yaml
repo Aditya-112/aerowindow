@@ -15,7 +15,7 @@ Resources:
     Properties:
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
-      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: false }
       DeletionProtection: ACTIVE
       UserPoolTier: LITE
   Login:
